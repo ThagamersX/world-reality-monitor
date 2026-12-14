@@ -1,0 +1,327 @@
+{
+  "_comment": "WRM 0.3 source list. Turn a source off with \"enabled\": false. reliability_tier: A = official/primary data, B = established newsroom, C = unknown/aggregator, D = social media or partisan. The tier is a starting point for the corroboration score, not a verdict. Reddit is NOT included: Reddit ended its public RSS feeds on 13 Nov 2026 and closes its public API in March 2027.",
+  "known_newsrooms": [
+    "reuters",
+    "ap",
+    "apnews",
+    "associated press",
+    "bbc",
+    "al jazeera",
+    "aljazeera",
+    "dw",
+    "deutsche welle",
+    "france 24",
+    "france24",
+    "the guardian",
+    "theguardian",
+    "new york times",
+    "nytimes",
+    "washington post",
+    "washingtonpost",
+    "financial times",
+    "ft",
+    "bloomberg",
+    "afp",
+    "cnn",
+    "nbc",
+    "abc",
+    "cbs",
+    "npr",
+    "sky",
+    "le monde",
+    "lemonde",
+    "der spiegel",
+    "spiegel",
+    "nos",
+    "vrt",
+    "vrt nws",
+    "de standaard",
+    "standaard",
+    "nrc",
+    "volkskrant",
+    "politico",
+    "axios",
+    "kyiv independent",
+    "kyivindependent",
+    "times of israel",
+    "haaretz",
+    "nhk",
+    "yonhap",
+    "the hindu",
+    "bno news",
+    "bnonews"
+  ],
+  "sources": [
+    {
+      "name": "GDELT DOC 2.0",
+      "type": "gdelt_doc",
+      "enabled": true,
+      "url": "https://api.gdeltproject.org/api/v2/doc/doc",
+      "publisher": "The GDELT Project",
+      "source_type": "news aggregator / index",
+      "country": "international",
+      "terms_status": "Free, no key. Strict rate limit (1 request per 5 s); often returns HTTP 429 in late 2026.",
+      "reliability_tier": "C",
+      "speed": "medium"
+    },
+    {
+      "name": "BBC News - World",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "topic": "general_news",
+      "publisher": "BBC",
+      "source_type": "public broadcaster",
+      "country": "United Kingdom",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "B",
+      "speed": "medium"
+    },
+    {
+      "name": "Al Jazeera English - All",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "topic": "general_news",
+      "publisher": "Al Jazeera Media Network",
+      "source_type": "state-funded broadcaster",
+      "country": "Qatar",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "B",
+      "speed": "medium"
+    },
+    {
+      "name": "DW - World",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://rss.dw.com/rdf/rss-en-world",
+      "topic": "general_news",
+      "publisher": "Deutsche Welle",
+      "source_type": "public international broadcaster",
+      "country": "Germany",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "B",
+      "speed": "medium"
+    },
+    {
+      "name": "France 24 - English",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://www.france24.com/en/rss",
+      "topic": "general_news",
+      "publisher": "France Medias Monde",
+      "source_type": "public international broadcaster",
+      "country": "France",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "B",
+      "speed": "medium"
+    },
+    {
+      "name": "UN News - All",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+      "topic": "international_institutions",
+      "publisher": "United Nations",
+      "source_type": "international organisation (official)",
+      "country": "international",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "A",
+      "speed": "medium"
+    },
+    {
+      "name": "ReliefWeb - Updates",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://reliefweb.int/updates/rss.xml",
+      "topic": "humanitarian",
+      "publisher": "UN OCHA (ReliefWeb)",
+      "source_type": "humanitarian information service",
+      "country": "international",
+      "terms_status": "Not yet reviewed. Internal discovery only (headline + link).",
+      "reliability_tier": "B",
+      "speed": "medium"
+    },
+    {
+      "name": "GDACS - Disaster alerts",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://www.gdacs.org/xml/rss.xml",
+      "topic": "disasters",
+      "publisher": "GDACS (UN / European Commission)",
+      "source_type": "automated disaster alert system",
+      "country": "international",
+      "terms_status": "Disclaimer: alerts are automatic and not reviewed by experts; confirm before use.",
+      "reliability_tier": "A",
+      "speed": "medium"
+    },
+    {
+      "name": "USGS - Earthquakes M4.5+ (past day)",
+      "type": "usgs_geojson",
+      "enabled": true,
+      "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson",
+      "topic": "disasters",
+      "publisher": "U.S. Geological Survey",
+      "source_type": "official scientific data",
+      "country": "United States",
+      "terms_status": "US government data feed intended for applications. Check usgs.gov/policies-and-notices before public use.",
+      "reliability_tier": "A",
+      "speed": "medium"
+    },
+    {
+      "name": "EMSC - Earthquakes M4+ (Europe/world)",
+      "type": "emsc",
+      "enabled": true,
+      "url": "https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=100&minmag=4",
+      "topic": "disasters",
+      "publisher": "EMSC",
+      "source_type": "official scientific data",
+      "reliability_tier": "A",
+      "country": "international",
+      "speed": "very fast",
+      "terms_status": "Free public FDSN service. Data is preliminary. Check emsc-csem.org terms before public use."
+    },
+    {
+      "name": "NASA EONET - Natural events",
+      "type": "eonet",
+      "enabled": true,
+      "url": "https://eonet.gsfc.nasa.gov/api/v3/events?status=open&days=3",
+      "topic": "disasters",
+      "publisher": "NASA EONET",
+      "source_type": "official scientific data (curated from other agencies)",
+      "reliability_tier": "A",
+      "country": "United States",
+      "speed": "slow",
+      "terms_status": "US government, free. Links point to the original agency."
+    },
+    {
+      "name": "NOAA Tsunami - Pacific (PTWC)",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://www.tsunami.gov/events/xml/PHEBAtom.xml",
+      "topic": "disasters",
+      "publisher": "NOAA Tsunami Warning Center",
+      "source_type": "official warning service",
+      "reliability_tier": "A",
+      "country": "United States",
+      "speed": "very fast",
+      "terms_status": "US government, free."
+    },
+    {
+      "name": "Google News - breaking searches",
+      "type": "google_news",
+      "enabled": true,
+      "aggregator": true,
+      "queries": [
+        "breaking news",
+        "earthquake OR explosion OR flood OR wildfire",
+        "missile OR airstrike OR attack",
+        "coup OR protests OR state of emergency"
+      ],
+      "topic_by_query": {
+        "earthquake OR explosion OR flood OR wildfire": "disasters",
+        "missile OR airstrike OR attack": "conflict_security",
+        "coup OR protests OR state of emergency": "politics"
+      },
+      "publisher": "(per article)",
+      "source_type": "news aggregator",
+      "reliability_tier": "C",
+      "country": "international",
+      "speed": "fast",
+      "terms_status": "Free RSS, meant for personal use. Internal discovery only, headline + link. Real publisher taken from the feed."
+    },
+    {
+      "name": "Bluesky - news accounts",
+      "type": "bluesky_accounts",
+      "enabled": true,
+      "accounts": [
+        {
+          "handle": "reuters.com",
+          "publisher": "Reuters",
+          "reliability_tier": "B"
+        },
+        {
+          "handle": "apnews.com",
+          "publisher": "AP",
+          "reliability_tier": "B"
+        },
+        {
+          "handle": "bnonews.com",
+          "publisher": "BNO News",
+          "reliability_tier": "B"
+        },
+        {
+          "handle": "theguardian.com",
+          "publisher": "The Guardian",
+          "reliability_tier": "B"
+        },
+        {
+          "handle": "nytimes.com",
+          "publisher": "New York Times",
+          "reliability_tier": "B"
+        }
+      ],
+      "topic": "general_news",
+      "source_type": "news outlet account on social media",
+      "reliability_tier": "B",
+      "country": "international",
+      "speed": "fast",
+      "terms_status": "Public Bluesky API, no login. Handles to be confirmed on first run (a wrong handle just gives 0 posts)."
+    },
+    {
+      "name": "Bluesky - keyword search (free account needed)",
+      "type": "bluesky_search",
+      "enabled": true,
+      "queries": [
+        "breaking",
+        "earthquake",
+        "explosion",
+        "#breaking"
+      ],
+      "topic": "general_news",
+      "source_type": "social media (anyone)",
+      "reliability_tier": "D",
+      "country": "international",
+      "speed": "very fast",
+      "terms_status": "Needs a free Bluesky account and app password (see LEESMIJ). Without it this source is skipped."
+    },
+    {
+      "name": "Telegram - public channels",
+      "type": "telegram",
+      "enabled": true,
+      "channels": [
+        {
+          "channel": "kyivindependent_official",
+          "publisher": "Kyiv Independent",
+          "reliability_tier": "B",
+          "source_type": "news outlet (Ukraine)"
+        },
+        {
+          "channel": "nexta_live",
+          "publisher": "NEXTA",
+          "reliability_tier": "D",
+          "source_type": "opposition media (Belarus), fast but partisan"
+        }
+      ],
+      "topic": "conflict_security",
+      "source_type": "social media",
+      "reliability_tier": "D",
+      "country": "international",
+      "speed": "very fast",
+      "terms_status": "Public web preview t.me/s/, no login. Check Telegram terms before commercial use. Partisan channels are signals only, never a source on their own."
+    },
+    {
+      "name": "Mastodon - #breakingnews",
+      "type": "rss",
+      "enabled": true,
+      "url": "https://mastodon.social/tags/breakingnews.rss",
+      "topic": "general_news",
+      "publisher": "Mastodon users",
+      "source_type": "social media (anyone)",
+      "reliability_tier": "D",
+      "country": "international",
+      "speed": "fast",
+      "terms_status": "Public hashtag RSS. Each post belongs to its author."
+    }
+  ]
+}

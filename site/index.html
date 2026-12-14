@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>World Reality Monitor</title>
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand">World Reality Monitor</div>
+  <div class="links"><a href="#kaart">Kaart</a><a href="#gebeurtenissen">Gebeurtenissen</a><a href="#bronnen">Bronnen</a></div>
+</div></nav>
+
+<div id="lock" class="lock" hidden>
+  <form id="lockform" class="lockcard">
+    <h2>Afgeschermd</h2>
+    <p class="small">Deze monitor bevat onbevestigde meldingen. Vul het wachtwoord in.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Wachtwoord" required>
+    <label class="small"><input id="remember" type="checkbox" checked> Onthouden op dit toestel</label>
+    <button type="submit">Openen</button>
+    <p id="pwerr" class="err" hidden>Wachtwoord klopt niet.</p>
+  </form>
+</div>
+
+<main id="app" hidden>
+<header class="hero wrap">
+  <span class="snap" id="snap">Laden…</span>
+  <h1>Wat gebeurt er nu in de wereld?</h1>
+  <p>Automatische scan van nieuwssites, officiële meetdata en sociale media. Elke gebeurtenis krijgt een score voor het aantal <b>onafhankelijke</b> bronnen. Dat is geen waarheidsscore, en niets hiervan is gecontroleerd of gepubliceerd.</p>
+  <p id="modenote" class="small"></p>
+</header>
+
+<section id="kaart" class="wrap mapsec">
+  <div class="mapbox">
+    <div id="map"></div>
+    <div class="legend">
+      <span><i style="background:var(--mint)"></i>Bevestigd / officieel</span>
+      <span><i style="background:var(--blue)"></i>Meerdere bronnen</span>
+      <span><i style="background:var(--amber)"></i>Deels bevestigd</span>
+      <span><i style="background:#9aa7b0"></i>1 bron</span>
+      <span><i style="background:var(--coral)"></i>Betwist / gevoelig</span>
+    </div>
+  </div>
+  <div class="gbar">
+    <div class="fly" id="fly"></div>
+    <button id="projbtn" class="ghost">Platte kaart</button>
+  </div>
+  <p class="cap">Zoom in tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen. Een open cirkel = locatie geschat uit de kop (land of stad), een volle stip = gemeten locatie.</p>
+  <div class="figs" id="figs"></div>
+</section>
+
+<section id="gebeurtenissen" class="wrap">
+  <h2>Gebeurtenissen</h2>
+  <p class="lede">Sterkste bovenaan. 🆕 = nieuw sinds de vorige scan. Niveau 3 = gevoelig, altijd eerst menselijke goedkeuring.</p>
+  <div class="ctrl">
+    <div class="chips" id="chips"></div>
+    <input id="q" type="search" placeholder="Zoek in koppen, landen, bronnen…">
+  </div>
+  <div class="evs" id="evs"></div>
+  <p id="none" class="small" hidden>Geen gebeurtenissen voor deze filter.</p>
+</section>
+
+<section id="bronnen" class="wrap">
+  <h2>Bronnen bij de laatste scan</h2>
+  <p class="lede">Welke bronnen werkten, en hoeveel berichten ze gaven.</p>
+  <div class="paper"><table id="srctable"><thead><tr><th>Bron</th><th>Resultaat</th><th class="num">Berichten</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<footer class="wrap small">
+  World Reality Monitor, interne controlewachtrij. Niets op deze pagina is geverifieerd nieuws.
+  Kaart: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
+  <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> ·
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data van OpenStreetMap</a>.
+  Landenlijst: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
+</footer>
+</main>
+
+<script src="vendor/maplibre-gl.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

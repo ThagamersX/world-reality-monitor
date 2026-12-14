@@ -1,0 +1,61 @@
+name: Scan en dashboard
+
+on:
+  schedule:
+    - cron: "17 * * * *"   # elk uur, 17 minuten na het uur (UTC)
+  workflow_dispatch: {}     # handmatig starten via de knop "Run workflow"
+  push:
+    branches: [main]
+    paths: ["site/**", "tools/**", "scanner/**", ".github/workflows/**"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      # "Wat is nieuw sinds de vorige scan" bewaren tussen runs (geen bestand in de repo).
+      - name: Vorige staat ophalen
+        uses: actions/cache@v6
+        with:
+          path: scanner/state
+          key: wrm-state-${{ github.run_id }}
+          restore-keys: wrm-state-
+
+      - name: Scanner draaien
+        working-directory: scanner
+        env:
+          BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
+          BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+        run: python main.py
+
+      - name: Dashboard bouwen
+        env:
+          WRM_SITE_PASSWORD: ${{ secrets.WRM_SITE_PASSWORD }}
+        run: |
+          pip install --quiet cryptography
+          python tools/build_site.py scanner/output site _site
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v5

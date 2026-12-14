@@ -1,0 +1,5 @@
+scanner/output/
+scanner/state/
+_site/
+__pycache__/
+*.pyc
