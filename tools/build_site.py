@@ -6,7 +6,7 @@ Usage:  python tools/build_site.py <scanner_output_dir> <site_dir> <out_dir>
 Modes (environment variable WRM_SITE_PASSWORD):
   set      -> all events, encrypted with that password (data.enc.json).
               Visitors need the password to see anything.
-  not set  -> only "safe" events in plain text (data.json): not sensitive,
+  not set  -> refuses, unless WRM_PUBLIC_SAFE=1: then only "safe" events in plain text (data.json): not sensitive,
               not disputed, and confirmed by an official source or 2+
               independent origins. Unconfirmed signals are left out.
 """
@@ -96,6 +96,9 @@ def main() -> int:
     slimmed = [slim(e, i) for i, e in enumerate(events)]
 
     password = os.environ.get("WRM_SITE_PASSWORD", "").strip()
+    if not password and os.environ.get("WRM_PUBLIC_SAFE") != "1":
+        print("[SITE] No WRM_SITE_PASSWORD and WRM_PUBLIC_SAFE is not 1: refusing to build a public site.")
+        return 1
     mode = "password" if password else "public-safe"
     if mode == "public-safe":
         hidden = len(slimmed)

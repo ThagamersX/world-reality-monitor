@@ -13,7 +13,7 @@ Zonder dat wachtwoord ziet een bezoeker niets. De code in deze repository is wel
 
 Wachtwoord veranderen: pas het secret aan en start daarna **Actions > Scan en dashboard > Run workflow**.
 
-Als het secret ontbreekt, toont de site alleen een veilige openbare versie: gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige of betwiste onderwerpen.
+Als het secret ontbreekt, wordt de site **niet** bijgewerkt (veiligheid). Een openbare versie zonder wachtwoord kan alleen bewust, met `WRM_PUBLIC_SAFE=1`: dan toont ze enkel gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige of betwiste onderwerpen.
 
 ## Optioneel: Bluesky zoeken
 
