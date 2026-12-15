@@ -1,0 +1,4 @@
+# Gratis en lokaal. Installeren: dubbelklik INSTALLEER.bat
+piper-tts>=1.9,<2      # Vlaamse computerstem (draait op je eigen pc)
+pillow>=11             # tekent elk beeld
+imageio-ffmpeg>=0.6    # levert ffmpeg mee (maakt de mp4)

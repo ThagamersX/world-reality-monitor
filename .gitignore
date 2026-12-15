@@ -3,3 +3,5 @@ scanner/state/
 _site/
 __pycache__/
 *.pyc
+video/output/
+video/stemmen/

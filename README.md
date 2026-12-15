@@ -6,6 +6,10 @@ Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashb
 - **Dashboard** (`site/`): donkere kaart (wereldbol of plat) waarop je kunt inzoomen tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen; vanaf zoom 13 ook deelgemeenten en wijken.
 - **Automatisch** (`.github/workflows/scan.yml`): elk uur scannen, dashboard bouwen en online zetten via GitHub Pages.
 
+## Video's voor TikTok en YouTube Shorts
+
+`video/` maakt van elk AI-concept een korte verticale video met Vlaamse computerstem, ondertitels en kaart. Gratis en lokaal op je pc. Er wordt niets geüpload: jij keurt elke video goed in een keurscherm en uploadt zelf. Zie `video/LEESMIJ.md`.
+
 ## Wachtwoord
 
 Het dashboard is versleuteld met het wachtwoord in de GitHub-instelling **Settings > Secrets and variables > Actions > `WRM_SITE_PASSWORD`**.
