@@ -15,6 +15,31 @@ Wachtwoord veranderen: pas het secret aan en start daarna **Actions > Scan en da
 
 Als het secret ontbreekt, wordt de site **niet** bijgewerkt (veiligheid). Een openbare versie zonder wachtwoord kan alleen bewust, met `WRM_PUBLIC_SAFE=1`: dan toont ze enkel gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige of betwiste onderwerpen.
 
+## Gratis op je eigen pc (scan elke 2 minuten + lokale AI)
+
+Alles draait op je eigen pc en internet. Het kost niets, behalve stroom. De pc moet wel aan blijven.
+
+**Eén keer instellen**
+1. Installeer **Ollama** van [ollama.com](https://ollama.com) (gratis) en start de app.
+2. Open PowerShell en download een AI-model dat bij je pc past:
+
+   | Je pc | Commando |
+   |---|---|
+   | Geen grafische kaart of tot 8 GB videogeheugen | `ollama pull qwen3.5:4b` |
+   | Grafische kaart met 12 GB | `ollama pull qwen3.5:9b` |
+   | 16 GB | `ollama pull gemma4:12b` |
+   | 24 GB of meer | `ollama pull qwen3.5:27b` |
+
+   Kies je een ander model dan `qwen3.5:9b`, pas dan in `START_LOKAAL.bat` de regel `set WRM_OLLAMA_MODEL=...` aan.
+3. Pak de hele map uit (niet alleen `scanner`), bijvoorbeeld in `C:\WRM\world-reality-monitor`.
+
+**Starten:** dubbelklik op **`START_LOKAAL.bat`**. Hij scant elke 2 minuten en opent je dashboard op `http://127.0.0.1:8080`. Dat dashboard is alleen op je eigen pc te zien. Stoppen: sluit de vensters.
+
+**Eerlijk gezegd**
+- Het lokale model kan niet op het web zoeken. Het controleert de artikels die de scanner vond (hij downloadt hun tekst). Het is minder grondig dan de betaalde Claude.
+- Zonder grafische kaart is het traag: een controle kan enkele minuten duren. Daarom doet hij hoogstens 4 controles per ronde, de belangrijkste eerst.
+- X/Twitter kan niet gratis: lezen via de officiële weg kost geld per bericht, en automatisch X-pagina's uitlezen is tegen hun regels.
+
 ## AI-verificatie en AI-schrijver (Claude) — staat standaard UIT
 
 Wat het doet (code: `scanner/wrm_ai.py`):

@@ -114,6 +114,17 @@ def main() -> int:
     report = json.loads((out_dir / "LAATSTE_bronnen.json").read_text(encoding="utf-8"))
     slimmed = [slim(e, i) for i, e in enumerate(events)]
 
+    if os.environ.get("WRM_LOCAL_SITE") == "1":
+        # Dashboard for the founder's own PC (served on 127.0.0.1 only): everything, no password.
+        data = {"scanned_at": report["scanned_at"], "mode": "local", "hidden": 0,
+                "sources": report["sources"], "events": slimmed}
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(site_dir, dest)
+        (dest / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"[SITE] lokaal dashboard: {len(slimmed)} gebeurtenissen -> {dest}")
+        return 0
+
     password = os.environ.get("WRM_SITE_PASSWORD", "").strip()
     if not password and os.environ.get("WRM_PUBLIC_SAFE") != "1":
         print("[SITE] No WRM_SITE_PASSWORD and WRM_PUBLIC_SAFE is not 1: refusing to build a public site.")

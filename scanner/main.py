@@ -29,6 +29,8 @@ import wrm_events
 import wrm_sources
 
 HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+LOCAL_SITE_DIR = ROOT / "_site_local"
 OUT_DIR = HERE / "output"
 DRAFTS_DIR = OUT_DIR / "drafts"
 STATE_FILE = HERE / "state" / "seen.json"
@@ -185,18 +187,38 @@ def run_once() -> None:
     print("[VEILIG] Er is niets gepubliceerd.")
 
 
+def build_local_site() -> None:
+    """Rebuilds the dashboard for THIS PC only (folder _site_local, no password, not published)."""
+    import os
+    import subprocess
+    import sys
+    tool = ROOT / "tools" / "build_site.py"
+    if not tool.exists():
+        print("[WARN] tools/build_site.py niet gevonden: lokaal dashboard overgeslagen.")
+        return
+    env = dict(os.environ, WRM_LOCAL_SITE="1")
+    subprocess.run([sys.executable, str(tool), str(OUT_DIR), str(ROOT / "site"), str(LOCAL_SITE_DIR)], env=env, check=False)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="World Reality Monitor 0.3")
     parser.add_argument("--loop", type=int, metavar="MINUTEN", help="herhaal elke N minuten (min. 2)")
+    parser.add_argument("--site", action="store_true", help="bouw na elke ronde het lokale dashboard (_site_local)")
     args = parser.parse_args()
-    if not args.loop:
+
+    def one_round():
         run_once()
+        if args.site:
+            build_local_site()
+
+    if not args.loop:
+        one_round()
         return 0
     minutes = max(args.loop, 2)
     print(f"[INFO] Scant elke {minutes} minuten. Stoppen: Ctrl+C.")
     try:
         while True:
-            run_once()
+            one_round()
             print(f"[INFO] Volgende ronde om {(datetime.now() + timedelta(minutes=minutes)).strftime('%H:%M')}.\n")
             time.sleep(minutes * 60)
     except KeyboardInterrupt:

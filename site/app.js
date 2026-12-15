@@ -78,7 +78,8 @@ function start(data) {
   if (Date.now() - new Date(data.scanned_at) > 3 * 3600e3) snap.classList.add("old");
   $("#modenote").textContent = data.mode === "public-safe"
     ? `Openbare versie: alleen gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige onderwerpen. ${data.hidden} meldingen zijn verborgen.`
-    : "";
+    : data.mode === "local" ? "Lokaal dashboard op deze pc. Ververst elke 2 minuten." : "";
+  if (data.mode === "local") setTimeout(() => location.reload(), 120000);
   renderFigs(); renderChips(); renderEvents(); renderSources(); initMap();
 }
 

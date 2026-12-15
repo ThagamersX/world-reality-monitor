@@ -9,6 +9,10 @@ Versie 0.3 doet vier dingen, elke keer dat je hem start:
 
 **Hij publiceert nooit iets.** Alles komt in een controlewachtrij die jij nakijkt.
 
+## Gratis op je pc met lokale AI
+
+Zie **README.md** in de hoofdmap, deel "Gratis op je eigen pc". Kort: installeer Ollama, download een model en dubbelklik op `START_LOKAAL.bat` in de hoofdmap.
+
 ## Starten (Windows)
 
 1. Pak de ZIP uit in `C:\WRM\world_reality_monitor_v0_3`.
