@@ -25,7 +25,7 @@ from urllib.request import Request, urlopen
 HERE = Path(__file__).resolve().parent
 CACHE = HERE / "cache" / "media"
 API = "https://commons.wikimedia.org/w/api.php"
-USER_AGENT = "WRM-video-maker/0.2 (news video tool; python urllib)"
+USER_AGENT = "news-video-maker/0.3 (news video tool; python urllib)"
 TIMEOUT = 25
 MIN_WIDTH = 800
 MAX_BYTES = 60 * 1024 * 1024

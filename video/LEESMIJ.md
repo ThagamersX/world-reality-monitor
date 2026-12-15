@@ -1,4 +1,4 @@
-# WRM video-maker (TikTok en YouTube Shorts)
+# Globe Watch Now video-maker (TikTok en YouTube Shorts)
 
 Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920), **in het Engels**:
 
@@ -12,6 +12,8 @@ Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1
   **FILE PHOTO** / **FILE FOOTAGE** en de maker + licentie; de credits staan ook in de beschrijving.
   Geen geschikt beeld gevonden? Dan blijft het de kaart.
 - **Status** bovenaan (confirmed, partly confirmed, sensitive) en de **bronnen** onderaan
+- **Huisstijl Globe Watch Now**: Orbit-logo en naam bovenaan, mint/koraal-kleuren, en op het einde een
+  eindkaart met logo, @globewatchnow en "World news as it happens"
 
 Alles is gratis: geen account, geen sleutel, geen abonnement.
 
@@ -72,5 +74,6 @@ Per video: `video.mp4`, `voorbeeld.jpg` (miniatuur), `TE_POSTEN.txt` (titel, bes
   Andere Engelse Piper-stemmen zoals `en_US-ryan` en `en_US-hfc_male` zijn **niet-commercieel** (CC BY-NC-SA) en dus niet gebruikt.
 - Beelden: [Wikimedia Commons](https://commons.wikimedia.org), per bestand de licentie van de maker (credits in de video en de beschrijving).
 - Kaart: [Natural Earth](https://www.naturalearthdata.com) 1:110m (publiek domein), in `assets/world_110m.json`.
+- Logo: Orbit-logo van Globe Watch Now (`assets/logo_600.png`, gemaakt uit `branding/globe-watch-now/logo.svg`).
 - Lettertype: [Inter](https://github.com/rsms/inter) (SIL Open Font License, zie `assets/fonts/OFL.txt`).
 - ffmpeg via [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg).

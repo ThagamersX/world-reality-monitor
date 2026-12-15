@@ -83,7 +83,7 @@ def wav_seconds(path: Path) -> float:
 
 
 def join_wavs(parts: list[Path], out: Path, pause_s: float = PAUSE_S, lead_in_s: float = 0.4,
-              tail_s: float = 1.2) -> list[tuple[float, float]]:
+              tail_s: float = 2.2) -> list[tuple[float, float]]:
     """Glues the sentences together with short pauses. Returns (start, end) of each part."""
     spans, t = [], lead_in_s
     params = None

@@ -66,18 +66,18 @@ def move(state: str, name: str, action: str) -> str:
 
 
 CSS = """
-body{background:#0b1220;color:#e5ecf5;font-family:Segoe UI,Arial,sans-serif;margin:0;padding:20px}
+body{background:#05080c;color:#e5ecf5;font-family:Segoe UI,Arial,sans-serif;margin:0;padding:20px}
 h1{font-size:22px;margin:0 0 6px} .sub{color:#9fb0c8;margin:0 0 16px}
 nav a{color:#cbd5e1;margin-right:16px;text-decoration:none;padding:6px 12px;border-radius:8px;background:#1e293b}
-nav a.on{background:#2563eb;color:#fff}
+nav a.on{background:#3ee6c4;color:#05080c}
 .grid{display:flex;flex-wrap:wrap;gap:22px;margin-top:20px}
 .card{background:#111a2e;border:1px solid #23314d;border-radius:14px;padding:14px;width:360px}
 video{width:100%;border-radius:10px;background:#000;aspect-ratio:9/16}
 h2{font-size:17px;margin:10px 0 4px} .meta{color:#9fb0c8;font-size:13px}
 .warn{background:#7f1d1d;color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;margin-top:8px}
 button{border:0;border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer;margin:8px 6px 0 0;color:#fff}
-.ok{background:#16a34a}.no{background:#dc2626}.grey{background:#475569}
-details{margin-top:8px;font-size:14px} pre{white-space:pre-wrap;background:#0b1220;padding:8px;border-radius:8px}
+.ok{background:#3ee6c4;color:#05080c}.no{background:#dc2626}.grey{background:#475569}
+details{margin-top:8px;font-size:14px} pre{white-space:pre-wrap;background:#05080c;padding:8px;border-radius:8px}
 .msg{background:#14532d;padding:10px 14px;border-radius:10px;margin-bottom:10px}
 .copy{background:#334155;font-size:13px;padding:6px 10px}
 """
@@ -132,9 +132,9 @@ def page(state: str, msg: str = "") -> str:
 </div>""")
     body = "".join(cards) or "<p>Niets in deze lijst.</p>"
     msg_html = f'<div class=msg>{html.escape(msg)}</div>' if msg else ""
-    return f"""<!doctype html><html lang=nl><head><meta charset=utf-8><title>WRM video's keuren</title>
+    return f"""<!doctype html><html lang=nl><head><meta charset=utf-8><title>Globe Watch Now: video's keuren</title>
 <style>{CSS}</style><script>{JS}</script></head><body>
-<h1>World Reality Monitor: video's keuren</h1>
+<h1>Globe Watch <span style="color:#3ee6c4">Now</span>: video's keuren</h1>
 <p class=sub>Niets gaat vanzelf online. Goedgekeurde video's upload je zelf naar TikTok en YouTube.</p>
 {msg_html}<nav>{tabs}</nav><div class=grid>{body}</div></body></html>"""
 

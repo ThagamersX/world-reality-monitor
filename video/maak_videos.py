@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-WRM video-maker: turns the newest draft articles into short vertical videos
+Globe Watch Now video-maker (WRM project): turns the newest draft articles into short vertical videos
 (TikTok / YouTube Shorts) in ENGLISH: computer voice, subtitles, a map and real
 photos / clips with a free licence (Wikimedia Commons, with credits).
 
@@ -92,9 +92,9 @@ def template_script(ev: dict, srcs: list[dict], strong: list[str]) -> dict:
     return {
         "kind": "sjabloon", "title": head,
         "lines": [head + ".", f"This is reported by {names}.", caveat,
-                  "Follow World Reality Monitor for checked news."],
+                  "Follow Globe Watch Now for checked world news."],
         "youtube_title": head, "description": f"{head}. {caveat}", "tiktok": f"{head}. {caveat}",
-        "hashtags": ["#news", "#worldnews", "#breakingnews"],
+        "hashtags": ["#GlobeWatchNow", "#news", "#worldnews", "#breakingnews"],
     }
 
 
@@ -107,10 +107,13 @@ def build_script(ev: dict, translator=None) -> dict:
     if art and art.get("videoscript"):
         en = (translator or english.translate)(art)
         if en:
+            en = english.rebrand(en)
             sc = {"kind": "ai", "title": en["title"], "lines": en["voice_over"],
                   "youtube_title": en.get("youtube_title") or en["title"],
                   "description": en.get("youtube_description", ""), "tiktok": en.get("tiktok_text", ""),
                   "hashtags": en.get("hashtags") or ["#news"]}
+            if not any(h.lstrip("#").lower() == "globewatchnow" for h in sc["hashtags"]):
+                sc["hashtags"] = ["#GlobeWatchNow"] + sc["hashtags"]
         else:
             print("[INFO] Engelse sjabloontekst gebruikt in plaats van de AI-tekst.")
     sc = sc or template_script(ev, srcs, strong)
@@ -127,7 +130,7 @@ def posting_text(ev: dict, sc: dict, media: list[dict]) -> str:
     yt_title = sc["youtube_title"][:90] + " #Shorts"
     warn = ("\n!!! NIVEAU 3 - GEVOELIG: alleen posten als je de bronnen zelf gelezen hebt en zeker bent. !!!\n"
             if ev.get("publication_level") == 3 else "")
-    return f"""WORLD REALITY MONITOR - TEKST OM TE POSTEN (Engels)
+    return f"""GLOBE WATCH NOW (@globewatchnow) - TEKST OM TE POSTEN (Engels)
 {warn}
 Status van het nieuws: {ev.get('verification_status', '?')} (score {ev.get('corroboration_score', '?')}/100)
 Soort video: {"AI-script (vertaald naar Engels)" if sc['kind'] == 'ai' else "sjabloon zonder AI (leest de originele kop)"}
@@ -138,6 +141,8 @@ Title:
 
 Description:
 {sc['description']}
+
+Follow @globewatchnow for checked world news.
 
 Sources:
 {src_lines}

@@ -118,7 +118,7 @@ def video_script(event: dict) -> str:
         f"| 0-3 s | Kaart van de regio + titel in beeld | \"{event['headline']}\" |",
         f"| 3-15 s | Kop van de bron in beeld | \"Dit melden {names}.\" |",
         f"| 15-30 s | Tijdlijn met tijdstip ({event['first_seen']} UTC) | \"{caveat}\" |",
-        "| 30-40 s | WRM-logo | \"Volg World Reality Monitor voor geverifieerde updates.\" |",
+        "| 30-40 s | Globe Watch Now-logo | \"Follow Globe Watch Now for checked world news.\" |",
         "",
         "Regels: geen beelden van slachtoffers, geen niet-geverifieerde video's, bronnen in de beschrijving zetten.",
         "",

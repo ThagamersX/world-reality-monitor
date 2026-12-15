@@ -113,6 +113,8 @@ def main() -> None:
         info = json.loads((v / "info.json").read_text(encoding="utf-8"))
         assert info["kind"] == "ai" and info["status"] == "te_keuren"
         assert info["title"].startswith("Strong 6.1"), info["title"]
+        assert info["lines"][-1] == "Follow Globe Watch Now for checked updates.", info["lines"][-1]
+        assert info["hashtags"][0] == "#GlobeWatchNow"
         kinds = sorted(m["kind"] for m in info["media"])
         assert kinds == ["photo", "photo", "video"], kinds
         assert all("NC" not in m["license"] and "SA" not in m["license"] for m in info["media"])
@@ -120,7 +122,8 @@ def main() -> None:
         secs = probe_seconds(v / "video.mp4")
         assert abs(secs - info["seconds"]) < 1.0, (secs, info["seconds"])
         post = (v / "TE_POSTEN.txt").read_text(encoding="utf-8")
-        assert "#Shorts" in post and "Images (file photos" in post
+        assert "#Shorts" in post and "Images (file photos" in post and "@globewatchnow" in post
+        assert "World Reality Monitor" not in json.dumps(info) + post
 
         # 2. A second run makes nothing new (already made).
         assert maak_videos.main(["--test", "--events", ev]) == 0
@@ -132,6 +135,7 @@ def main() -> None:
         tpl = next(i for i in infos if i["kind"] == "sjabloon")
         assert tpl["level"] == 3 and tpl["media"] == []
         assert tpl["lines"][1].startswith("This is reported by")
+        assert tpl["lines"][-1] == "Follow Globe Watch Now for checked world news."
 
         # 4. If Ollama is off, an AI draft falls back to the English template (never Dutch).
         english.translate = lambda article: None

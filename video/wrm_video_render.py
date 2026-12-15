@@ -27,20 +27,32 @@ ZOOM_END = 1.14            # how far the map zooms in by the end of the video
 MARK_Y = 0.43              # the place sits at 43% of the screen height
 SAFE_X = 70                # keep text away from the edges (TikTok/YouTube buttons)
 
-BG = (9, 16, 30)
-LAND = (30, 44, 66)
-LAND_HI = (52, 86, 134)
-BORDER = (64, 88, 122)
-GRID = (20, 31, 50)
-RED = (255, 59, 59)
-WHITE = (255, 255, 255)
+# Globe Watch Now colours (branding/kleuren.md)
+BG = (5, 8, 12)               # #05080c
+LAND = (22, 34, 40)
+LAND_HI = (24, 92, 80)        # dark mint: the country where it happens
+BORDER = (52, 78, 84)
+GRID = (13, 20, 26)
+MINT = (62, 230, 196)         # #3ee6c4 brand colour
+CORAL = (255, 93, 77)         # #ff5d4d breaking / live dot
+AMBER = (255, 194, 75)        # #ffc24b
+BLUE = (124, 184, 255)        # #7cb8ff
+TEXT = (232, 240, 242)        # #e8f0f2
+MUTED = (141, 156, 165)       # #8d9ca5
+DARK = (5, 8, 12)
+RED = CORAL
+WHITE = TEXT
+BRAND = "Globe Watch Now"
+HANDLE = "@globewatchnow"
+SLOGAN = "WORLD NEWS AS IT HAPPENS"
+OUTRO_S = 1.8                 # brand end card at the end of every video
 
-STATUS_STYLE = {           # (text on the video, colour)
-    "ok": ("CONFIRMED BY MULTIPLE SOURCES", (22, 163, 74)),
-    "official": ("OFFICIAL SOURCE", (37, 99, 235)),
-    "partial": ("PARTLY CONFIRMED", (217, 119, 6)),
-    "unconfirmed": ("NOT YET CONFIRMED", (217, 119, 6)),
-    "disputed": ("DISPUTED", (220, 38, 38)),
+STATUS_STYLE = {           # (text on the video, background, text colour)
+    "ok": ("CONFIRMED BY MULTIPLE SOURCES", MINT, DARK),
+    "official": ("OFFICIAL SOURCE", BLUE, DARK),
+    "partial": ("PARTLY CONFIRMED", AMBER, DARK),
+    "unconfirmed": ("NOT YET CONFIRMED", AMBER, DARK),
+    "disputed": ("DISPUTED", CORAL, DARK),
 }
 
 
@@ -182,12 +194,30 @@ def draw_map(loc: dict | None) -> tuple[Image.Image, tuple[float, float]]:
 # ---------------------------------------------------------------------------
 # Layers
 # ---------------------------------------------------------------------------
-def _pill(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, colour, size: int = 34) -> int:
+@lru_cache(maxsize=None)
+def logo(size: int) -> Image.Image:
+    with Image.open(ASSETS / "logo_600.png") as im:
+        return im.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+
+
+def _brand(d: ImageDraw.ImageDraw, lay: Image.Image, x: int, y: int, size: int) -> int:
+    """Orbit logo + 'Globe Watch Now' (Now in mint). Returns the right edge."""
+    lg = logo(int(size * 1.9))
+    lay.alpha_composite(lg, (x, int(y - size * 0.45)))
+    f = font(size)
+    tx = x + lg.width + int(size * 0.2)
+    d.text((tx, y), "Globe Watch ", font=f, fill=TEXT)
+    tx += int(f.getlength("Globe Watch "))
+    d.text((tx, y), "Now", font=f, fill=MINT)
+    return tx + int(f.getlength("Now"))
+
+
+def _pill(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, colour, size: int = 34, fg=WHITE) -> int:
     f = font(size)
     tw = f.getlength(text)
     x, y = xy
     d.rounded_rectangle([x, y, x + tw + 44, y + size + 30], radius=(size + 30) // 2, fill=colour)
-    d.text((x + 22, y + 13), text, font=f, fill=WHITE)
+    d.text((x + 22, y + 13), text, font=f, fill=fg)
     return int(x + tw + 44)
 
 
@@ -203,12 +233,11 @@ def static_layer(spec: dict) -> Image.Image:
         a = int(240 * ((y - (H - 900)) / 900) ** 1.3)
         d.line([(0, y), (W, y)], fill=(5, 9, 18, a))
 
-    d.text((SAFE_X, 70), "WORLD REALITY MONITOR", font=font(34), fill=WHITE)
-    d.rectangle([SAFE_X, 118, SAFE_X + 120, 124], fill=RED)
-    label, colour = STATUS_STYLE[status_kind(spec.get("status", ""))]
-    x = _pill(d, (SAFE_X, 150), label, colour)
+    _brand(d, lay, SAFE_X - 8, 72, 40)
+    label, colour, fg = STATUS_STYLE[status_kind(spec.get("status", ""))]
+    x = _pill(d, (SAFE_X, 150), label, colour, fg=fg)
     if spec.get("level") == 3:
-        _pill(d, (x + 14, 150), "SENSITIVE", (127, 29, 29))
+        _pill(d, (x + 14, 150), "SENSITIVE", CORAL, fg=DARK)
 
     tf = font(62)
     y = 248
@@ -219,10 +248,10 @@ def static_layer(spec: dict) -> Image.Image:
     sf = font(30, bold=False)
     y = H - 400
     for line in wrap("Sources: " + (spec.get("sources") or "see description"), sf, W - 2 * SAFE_X - 120, 2):
-        d.text((SAFE_X, y), line, font=sf, fill=(210, 220, 235))
+        d.text((SAFE_X, y), line, font=sf, fill=TEXT)
         y += 40
     d.text((SAFE_X, y + 6), "AI voice · checked by a human before publishing", font=font(24, bold=False),
-           fill=(150, 165, 190))
+           fill=MUTED)
     return lay
 
 
@@ -254,9 +283,30 @@ def media_layer(item: dict) -> Image.Image:
     lines = wrap(item.get("credit", ""), cf, W - 2 * SAFE_X, 2)
     y = H - 470
     for line in lines:
-        d.text((SAFE_X, y), line, font=cf, fill=(200, 210, 225), stroke_width=2, stroke_fill=(0, 0, 0))
+        d.text((SAFE_X, y), line, font=cf, fill=MUTED, stroke_width=2, stroke_fill=(0, 0, 0))
         y += 30
     return lay
+
+
+def outro_card() -> Image.Image:
+    """Brand end card: big Orbit logo, name, handle and slogan."""
+    card = Image.new("RGBA", (W, H), BG + (255,))
+    d = ImageDraw.Draw(card)
+    lg = logo(460)
+    card.alpha_composite(lg, ((W - lg.width) // 2, 470))
+    f = font(92)
+    w1, w2 = f.getlength("Globe Watch "), f.getlength("Now")
+    x = (W - (w1 + w2)) / 2
+    d.text((x, 1010), "Globe Watch ", font=f, fill=TEXT)
+    d.text((x + w1, 1010), "Now", font=f, fill=MINT)
+    sf = font(34, bold=False)
+    d.text(((W - sf.getlength(" ".join(SLOGAN))) / 2, 1140), " ".join(SLOGAN), font=sf, fill=MUTED)
+    hf = font(56)
+    d.text(((W - hf.getlength(HANDLE)) / 2, 1290), HANDLE, font=hf, fill=MINT)
+    ff = font(36, bold=False)
+    d.text(((W - ff.getlength("Follow for checked world news")) / 2, 1380), "Follow for checked world news",
+           font=ff, fill=TEXT)
+    return card
 
 
 def cover(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -332,8 +382,8 @@ def marker_patch(phase: float) -> Image.Image:
         ph = (phase + k) % 1.0
         r = 20 + 85 * ph
         a = int(220 * (1 - ph))
-        d.ellipse([c - r, c - r, c + r, c + r], outline=RED + (a,), width=6)
-    d.ellipse([c - 20, c - 20, c + 20, c + 20], fill=RED + (255,), outline=WHITE + (255,), width=5)
+        d.ellipse([c - r, c - r, c + r, c + r], outline=CORAL + (a,), width=6)
+    d.ellipse([c - 20, c - 20, c + 20, c + 20], fill=CORAL + (255,), outline=TEXT + (255,), width=5)
     return p
 
 
@@ -427,7 +477,9 @@ def render(spec: dict, audio: Path, subs: list[tuple[float, float, str]], out: P
            "-shortest", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     sub_imgs = {}
-    bar_bg = (40, 50, 70)
+    bar_bg = (24, 34, 40)
+    outro = outro_card()
+    outro_from = max(0.0, duration - OUTRO_S)
     try:
         for i in range(n):
             t = i / fps
@@ -460,9 +512,12 @@ def render(spec: dict, audio: Path, subs: list[tuple[float, float, str]], out: P
                     pop = min(1.0, (t - start) / 0.12)     # quick pop-in
                     frame.alpha_composite(sub_imgs[text], (0, int(1080 + 18 * (1 - pop))))
                     break
+            if t >= outro_from:              # fade to the brand end card
+                a = min(1.0, (t - outro_from) / 0.35)
+                frame = Image.blend(frame, outro, a) if a < 1 else outro.copy()
             d = ImageDraw.Draw(frame)
             d.rectangle([0, H - 14, W, H], fill=bar_bg)
-            d.rectangle([0, H - 14, int(W * (i + 1) / n), H], fill=RED)
+            d.rectangle([0, H - 14, int(W * (i + 1) / n), H], fill=MINT)
             rgb = frame.convert("RGB")
             if thumb is not None and i == min(n - 1, int(1.5 * fps)):
                 rgb.save(thumb, quality=88)
