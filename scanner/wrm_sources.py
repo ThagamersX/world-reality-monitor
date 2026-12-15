@@ -25,7 +25,7 @@ USER_AGENT = "WorldRealityMonitorPrototype/0.3 (news discovery research prototyp
 GDELT_MAX_RECORDS = 75
 GDELT_TIME_SPAN = "24h"
 GDELT_SECONDS_BETWEEN_REQUESTS = 6
-GDELT_MAX_RETRIES = 3
+GDELT_MAX_RETRIES = 1   # GDELT is re-tried at the next interval anyway
 GDELT_RETRY_WAIT_SECONDS = 20
 
 GDELT_TOPICS = {

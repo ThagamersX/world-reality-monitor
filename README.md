@@ -1,10 +1,10 @@
 # World Reality Monitor
 
-Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashboard met een interactieve wereldkaart bijwerkt.
+Een nieuwsscanner die **elke 10 minuten vanzelf draait** op GitHub (gratis) en een dashboard met een interactieve wereldkaart bijwerkt.
 
 - **Scanner** (`scanner/`): WRM 0.3. Leest 17 gratis bronnen, groepeert koppen tot gebeurtenissen en geeft elke gebeurtenis een score voor het aantal onafhankelijke bronnen. Publiceert nooit iets.
 - **Dashboard** (`site/`): donkere kaart (wereldbol of plat) waarop je kunt inzoomen tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen; vanaf zoom 13 ook deelgemeenten en wijken.
-- **Automatisch** (`.github/workflows/scan.yml`): elk uur scannen, dashboard bouwen en online zetten via GitHub Pages.
+- **Automatisch** (`.github/workflows/scan.yml`): elke 10 minuten scannen, dashboard bouwen en online zetten via GitHub Pages.
 
 ## Openbare nieuwssite
 
@@ -24,6 +24,69 @@ Zonder dat wachtwoord ziet een bezoeker niets. De code in deze repository is wel
 Wachtwoord veranderen: pas het secret aan en start daarna **Actions > Scan en dashboard > Run workflow**.
 
 Als het secret ontbreekt, wordt de site **niet** bijgewerkt (veiligheid). Een openbare versie zonder wachtwoord kan alleen bewust, met `WRM_PUBLIC_SAFE=1`: dan toont ze enkel gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige of betwiste onderwerpen.
+
+## Gratis op je eigen pc (scan elke 2 minuten + lokale AI)
+
+Alles draait op je eigen pc en internet. Het kost niets, behalve stroom. De pc moet wel aan blijven.
+
+**Eén keer instellen**
+1. Installeer **Ollama** van [ollama.com](https://ollama.com) (gratis) en start de app.
+2. Open PowerShell en download een AI-model dat bij je pc past:
+
+   | Je pc | Commando |
+   |---|---|
+   | Geen grafische kaart of tot 8 GB videogeheugen | `ollama pull qwen3.5:4b` |
+   | Grafische kaart met 12 GB | `ollama pull qwen3.5:9b` |
+   | 16 GB | `ollama pull gemma4:12b` |
+   | 24 GB of meer | `ollama pull qwen3.5:27b` |
+
+   Kies je een ander model dan `qwen3.5:4b`, pas dan in `START_LOKAAL.bat` de regel `set WRM_OLLAMA_MODEL=...` aan.
+3. Pak de hele map uit (niet alleen `scanner`), bijvoorbeeld in `C:\WRM\world-reality-monitor`.
+
+**Starten:** dubbelklik op **`START_LOKAAL.bat`**. Hij scant elke 2 minuten en opent je dashboard op `http://127.0.0.1:8080`. Dat dashboard is alleen op je eigen pc te zien. Stoppen: sluit de vensters.
+
+**Eerlijk gezegd**
+- Het lokale model kan niet op het web zoeken. Het controleert de artikels die de scanner vond (hij downloadt hun tekst). Het is minder grondig dan de betaalde Claude.
+- Zonder grafische kaart is het traag: een controle kan enkele minuten duren. Daarom doet hij hoogstens 4 controles per ronde, de belangrijkste eerst.
+- X/Twitter kan niet gratis: lezen via de officiële weg kost geld per bericht, en automatisch X-pagina's uitlezen is tegen hun regels.
+
+## AI-verificatie en AI-schrijver (Claude) — staat standaard UIT
+
+Wat het doet (code: `scanner/wrm_ai.py`):
+1. **Verifiëren:** voor nieuwe gebeurtenissen met 2+ onafhankelijke bronnen zoekt Claude op het web (max. 3 zoekopdrachten), splitst het verhaal in claims en geeft elke claim een status (bevestigd, claim van een partij, onbevestigd, betwist). Het markeert persbureau-kopieën en gevoelige onderwerpen.
+2. **Schrijven:** alleen als het oordeel *bevestigd* of *grotendeels bevestigd* is, schrijft Claude een Nederlands conceptartikel, een videoscript van 30 à 45 seconden, een YouTube-titel en -beschrijving en een TikTok-tekst. Alleen met de feiten uit het verificatierapport.
+3. Alles verschijnt op het dashboard (achter het wachtwoord) en in `output/drafts/`. **Er wordt niets gepubliceerd.** De AI kan een gebeurtenis alleen strenger maken (niveau 3), nooit losser.
+
+### Plannen en geschatte kosten per maand
+
+| Plan (`WRM_AI_PLAN`) | Verifiëren | Schrijven | Max. per dag | Schatting per maand | Standaard budgetstop |
+|---|---|---|---|---|---|
+| `snel` | Claude Haiku 5.5 | Claude Sonnet 5.5 | 40 checks, 10 artikels | ca. $45 | $50 |
+| `breed` | Claude Haiku 5.5 | Claude Sonnet 5.5 | 80 checks, 20 artikels | ca. $90 | $100 |
+| `kwaliteit` | Claude Sonnet 5.5 | Claude Sonnet 5.5 | 15 checks, 10 artikels | ca. $65 | $70 |
+
+Schatting bij volle daglimieten: per check 2 zoekopdrachten ($0,01 per stuk) en ca. 30.000 tokens in en 2.500 uit (Haiku ca. $0,025, Sonnet ca. $0,11); per artikel ca. 6.000 in en 4.000 uit (Sonnet ca. $0,05). Prijzen: [Claude-prijslijst](https://platform.claude.com/docs/en/about-claude/pricing), opgezocht op 15 december 2026. De echte kosten kunnen 50% hoger of lager uitvallen; meet ze de eerste week. Daglimieten aanpassen kan met de variabelen `WRM_AI_CHECKS_PER_DAY` en `WRM_AI_ARTICLES_PER_DAY`.
+
+Gecontroleerd worden: nieuwe gebeurtenissen met 2+ onafhankelijke bronnen of met een officiële bron, de belangrijkste eerst.
+
+**Harde rem:** `WRM_AI_MONTHLY_BUDGET_USD` (standaard per plan, zie tabel). Bij dat bedrag stopt de AI tot de volgende maand. Zet daarnaast in de Claude Console een uitgavelimiet.
+
+### Snelheid
+
+- Alle bronnen worden tegelijk gelezen. GDELT (traag en streng) maar om de 15 minuten, NASA om de 30.
+- **Flitsen (gratis):** elke nieuwe gebeurtenis van een officiële bron of gevestigde redactie krijgt meteen een kant-en-klare regel met bronvermelding ("⚡ Reuters meldt: ..."), in de controlewachtrij en op het dashboard.
+- GitHub draait de scan elke 10 minuten, maar GitHub kan geplande runs vertragen of overslaan. Voor echte snelheid (elke 2 minuten): `python main.py --loop 2` op een kleine server (bv. Hetzner, ca. €6 per maand).
+- X/Twitter zit er niet in: lezen kost per bericht. Zie de kostenraming.
+
+### Aanzetten (alleen na akkoord over de kosten)
+
+1. Maak een account op [platform.claude.com](https://platform.claude.com), koop tegoed (minimum $5) en maak een API-sleutel. Zet onder *Limits* een maandlimiet.
+2. GitHub: **Settings > Secrets and variables > Actions**:
+   - tab *Secrets*: `ANTHROPIC_API_KEY` = je sleutel
+   - tab *Variables*: `WRM_AI_PLAN` = `snel`, `breed` of `kwaliteit`; optioneel `WRM_AI_MONTHLY_BUDGET_USD`; en als laatste `WRM_AI_ENABLED` = `1`
+3. Uitzetten: zet `WRM_AI_ENABLED` op `0`. Eerdere AI-resultaten blijven zichtbaar.
+
+In de brontabel van het dashboard staat de regel **AI-verificatie (Claude)** met het aantal checks en het bedrag van deze maand.
 
 ## Optioneel: Bluesky zoeken
 

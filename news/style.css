@@ -68,6 +68,11 @@ nav .links a:hover{background:var(--panel);color:var(--ink)}
 .prose hr{border:0;border-top:1px solid var(--rule);margin:2em 0}
 .prose table{width:100%;border-collapse:collapse;font-size:15px}
 .prose th,.prose td{text-align:left;padding:8px;border-bottom:1px solid var(--rule)}
+.sources{margin-top:28px;border:1px solid var(--rule);border-radius:12px;background:var(--panel);padding:0 16px}
+.sources summary{cursor:pointer;font:600 13px var(--mono);color:var(--mute);padding:12px 0;list-style-position:inside}
+.sources summary:hover{color:var(--mint)}
+.sources .prose{font-size:14.5px;line-height:1.6;color:#c4d0d5;padding-bottom:6px}
+.sources .prose p,.sources .prose ul{margin:0 0 .8em}
 .share{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:30px;padding-top:20px;border-top:1px solid var(--rule)}
 .share span{font:600 13px var(--mono);color:var(--mute);margin-right:4px}
 .share a{text-decoration:none;font-size:14px;min-height:38px;display:inline-flex;align-items:center;padding:0 14px;border-radius:999px;border:1px solid var(--rule);background:var(--panel)}

@@ -103,7 +103,9 @@ function start(data) {
   snap.textContent = `Last scan: ${fmtTime(data.scanned_at)} (${ago(data.scanned_at)})`;
   if (Date.now() - new Date(data.scanned_at) > 3 * 3600e3) snap.classList.add("old");
   $("#modenote").textContent = data.mode === "public-safe"
-    ? `Public version: only events with an official source or 2+ independent sources, without sensitive topics. ${data.hidden} reports are hidden.` : "";
+    ? `Public version: only events with an official source or 2+ independent sources, without sensitive topics. ${data.hidden} reports are hidden.`
+    : data.mode === "local" ? "Local dashboard on this PC. Refreshes every 2 minutes." : "";
+  if (data.mode === "local") setTimeout(() => location.reload(), 120000);
   const nUnclear = data.events.filter(e => e.unclear).length;
   $("#unclearlbl").textContent = `Show unclear items (${nUnclear})`;
   $("#showunclear").onchange = ev => { F.unclear = ev.target.checked; rerender(); };
@@ -141,6 +143,37 @@ function renderChips() {
   $("#statchips").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; F.status = b.dataset.s; rerender(); };
 }
 
+const VERDICT = {bevestigd: ["Confirmed", "ok"], grotendeels_bevestigd: ["Mostly confirmed", "ok"],
+  onbevestigd: ["Unconfirmed", "amb"], betwist: ["Disputed", "hot"], waarschijnlijk_onjuist: ["Probably false", "hot"]};
+const CLAIM = {bevestigd: "✅", claim_van_partij: "🗣️", onbevestigd: "❓", betwist: "⚠️"};
+function aiBlock(e) {
+  const a = e.ai; if (!a) return "";
+  const [label, cls] = VERDICT[a.oordeel] || [a.oordeel, ""];
+  const claims = (a.claims || []).map(c => `<li>${CLAIM[c.status] || ""} ${esc(c.claim)}</li>`).join("");
+  const todo = (a.nog_te_controleren || []).map(x => `<li>☐ ${esc(x)}</li>`).join("");
+  const warn = [...(a.kopie_van_persbureau ? ["Most sources repeat one wire agency story."] : []), ...(a.waarschuwingen || [])]
+    .map(w => `<li>⚠️ ${esc(w)}</li>`).join("");
+  const conflicts = (a.tegenstrijdigheden || []).map(t => `<li>↔️ <b>${esc(t.door)}:</b> ${esc(t.claim)} <i>But:</i> ${esc(t.ander_bewijs)}</li>`).join("");
+  const art = a.article;
+  const script = art ? (art.videoscript || []).map(s => `<li><b>${esc(s.tijd)}</b> ${esc(s.tekst)} <span class="src">${esc(s.beeld)}</span></li>`).join("") : "";
+  const artHtml = art ? `<details><summary>🤖 AI draft: article and video script</summary>
+      <p class="small">Draft, not published. Review and approve first.</p>
+      <h4>${esc(art.titel)}</h4><p><b>${esc(art.intro)}</b></p>
+      <div style="white-space:pre-wrap">${esc(art.artikel)}</div>
+      ${(art.tegenstrijdig || []).length ? `<p><b>Where the accounts differ:</b></p><ul>${art.tegenstrijdig.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      ${(art.nog_niet_bekend || []).length ? `<p><b>Not yet known:</b></p><ul>${art.nog_niet_bekend.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <p><b>Video script</b></p><ul class="leads">${script}</ul>
+      <p><b>YouTube:</b> ${esc(art.youtube_titel)}</p><div class="small" style="white-space:pre-wrap">${esc(art.youtube_beschrijving)}</div>
+      <p><b>TikTok:</b> ${esc(art.tiktok_tekst)} ${esc((art.hashtags || []).join(" "))}</p>
+    </details>` : "";
+  return `<details><summary>🤖 AI verification: <span class="badge ${cls}">${esc(label)}</span> ${esc(a.zekerheid)}% sure</summary>
+      <p>${esc(a.samenvatting)}</p><ul>${claims}${warn}</ul>
+      ${conflicts ? `<p><b>Does not match other evidence (show both sides):</b></p><ul>${conflicts}</ul>` : ""}
+      ${todo ? `<p><b>Still to check:</b></p><ul>${todo}</ul>` : ""}
+      <p class="small">${esc(a.model || "")} · ${esc(fmtTime(a.checked_at))} · a tool, not a final verdict</p>
+    </details>${artHtml}`;
+}
+
 function card(e) {
   const k = klass(e);
   const tags = e.categories.map(c => `<span class="tag">${CAT_ICON[c] || ""} ${esc(DATA.categories[c] || c)}</span>`).join("");
@@ -155,10 +188,12 @@ function card(e) {
     <div class="row">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}" title="${esc(e.status_explain)}">${esc(e.status_label)}</span>${warn}${unclear}</div>
     <div class="tags">${tags}</div>
     <h3>${esc(e.title)}</h3>
+    ${e.flash && e.is_new ? `<p class="small">Flash (post after checking): ${esc(e.flash)}</p>` : ""}
     <div class="know"><b>What we know</b><p>${esc(e.summary)}</p><p class="small">${esc(e.status_explain)}</p>${orig}</div>
     <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `📍 ${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, +e.score || 0))}%"></i></div></div>
     ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Show on map →</button>` : ""}
+    ${aiBlock(e)}
     <details><summary>${e.leads.length} report${e.leads.length === 1 ? "" : "s"} with links</summary><ul class="leads">${leads}</ul></details>
   </article>`;
 }
@@ -177,7 +212,7 @@ function renderEvents() {
 
 function renderSources() {
   $("#srctable tbody").innerHTML = DATA.sources.map(s => {
-    const ok = s.result === "ok";
+    const ok = String(s.result).startsWith("ok");
     const txt = ok ? "ok" : /niet ingesteld/.test(s.result) ? "not configured" : /429|blokkeert/.test(s.result) ? "blocked (rate limit)" : "failed";
     return `<tr><td>${esc(s.name)}</td><td class="${ok ? "good" : "bad"}" title="${esc(s.result)}">${esc(txt)}</td><td class="num">${esc(s.count)}</td></tr>`;
   }).join("");

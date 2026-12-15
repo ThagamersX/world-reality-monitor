@@ -21,7 +21,13 @@ person put in that folder. An article is a Markdown file with a small header:
     video: https://www.youtube.com/watch?v=...  or a .webm/.mp4 file from Wikimedia Commons (optional)
     video_credit: Video: ...        (optional)
     ---
-    Article text in Markdown...
+    Article text in Markdown, in our own words...
+
+    ## How we verified
+    - Short note: primary sources and newsrooms we checked against.
+
+A last section called "How we verified" (or "Sources") is shown folded at the bottom,
+so the article itself reads as our own reporting.
 
 The old Dutch keys (titel, datum, categorie, samenvatting, afbeelding, ...) still work.
 
@@ -48,7 +54,11 @@ CAT_COLORS = {"conflict": "#ff5d4d", "security": "#ff5d4d", "war": "#ff5d4d", "d
               "geopolitic": "#7cb8ff", "politic": "#7cb8ff", "econom": "#3ee6c4", "business": "#3ee6c4",
               "humanitarian": "#c79bff", "climate": "#3ee6c4", "science": "#c79bff", "tech": "#c79bff"}
 # Sentences site/publish.js puts in a new article: the article is not published while one is still there.
-PLACEHOLDERS = ("Write two or three sentences here in your own words", "Schrijf hier in je eigen woorden")
+PLACEHOLDERS = ("Write two or three sentences here in your own words", "Schrijf hier in je eigen woorden",
+                "Write the confirmed facts here in your own words", "Early claims, numbers that do not match")
+# A last section with one of these headings is the "how we verified" note: it is shown folded
+# at the bottom of the article instead of as part of the story.
+SOURCES_HEADING = re.compile(r"<h2>\s*(?:sources?(?: and verification)?|how we verified(?: this story)?|bronnen)\s*:?\s*</h2>", re.I)
 KEY_ALIASES = {"titel": "title", "datum": "date", "categorie": "category", "samenvatting": "summary",
                "afbeelding": "image", "afbeelding_bron": "image_credit", "locatie": "location"}
 e = lambda s: html.escape(str(s or ""), quote=True)
@@ -96,6 +106,11 @@ def read_article(path: Path) -> dict:
     body_html = markdown.markdown(body.replace("<", "&lt;"), extensions=["extra", "sane_lists"])
     body_html = re.sub(r'<a href="(?!https?://|#|/)[^"]*"', '<a href="#"', body_html)  # only web links
     body_html = body_html.replace('<a href="http', '<a rel="noopener" target="_blank" href="http')
+    sources_html = ""
+    found = list(SOURCES_HEADING.finditer(body_html))
+    if found:
+        sources_html = body_html[found[-1].end():].strip()
+        body_html = body_html[:found[-1].start()].rstrip()
     text = re.sub(r"<[^>]+>", " ", body_html)
     words = len(text.split())
     summary = meta.get("summary") or " ".join(html.unescape(text).split())[:180]
@@ -110,7 +125,7 @@ def read_article(path: Path) -> dict:
         "image": img if img.startswith("https://") else "", "image_credit": meta.get("image_credit", ""),
         "image_link": link if link.startswith("https://") else "", "image_caption": meta.get("image_caption", ""),
         "video": video_embed(meta.get("video", "")), "video_credit": meta.get("video_credit", ""),
-        "html": body_html, "minutes": max(1, round(words / 220)),
+        "html": body_html, "sources_html": sources_html, "minutes": max(1, round(words / 220)),
     }
 
 
@@ -270,6 +285,10 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
     elif v:
         vid = (f'<figure class="video"><div class="frame"><video src="{e(v["src"])}" controls preload="metadata"></video></div>'
                f'{f"<figcaption>{e(a['video_credit'])}</figcaption>" if a["video_credit"] else ""}</figure>')
+    sources = ""
+    if a["sources_html"]:
+        sources = (f'<details class="sources"><summary>How we verified this story</summary>'
+                   f'<div class="prose">{a["sources_html"]}</div></details>')
     more = ""
     if others:
         more = f'<section class="more"><h2>More news</h2><div class="grid">{"".join(card(o, root) for o in others[:3])}</div></section>'
@@ -288,6 +307,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
   {fig}
   <div class="prose">{a['html']}</div>
   {vid}
+  {sources}
   {share}
 </article>
 {more}
