@@ -1,0 +1,2 @@
+# Only needed when AI verification is on (WRM_AI_ENABLED=1).
+anthropic

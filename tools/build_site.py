@@ -64,6 +64,7 @@ def slim(event: dict, idx: int, now: datetime) -> dict:
     return {
         "id": f"e{idx}",
         "title": title,
+        "flash": event.get("flash_text") or "",
         "original_headline": event["headline"],
         "categories": cats,
         "status": skey,
@@ -85,7 +86,25 @@ def slim(event: dict, idx: int, now: datetime) -> dict:
         "is_new": event.get("is_new", False),
         "loc": loc,
         "leads": leads[:25],
+        "ai": slim_ai(event.get("ai")),
     }
+
+
+AI_FIELDS = ("checked_at", "model", "oordeel", "zekerheid", "samenvatting", "claims", "kopie_van_persbureau",
+             "gevoelig", "gevoelig_reden", "nog_te_controleren", "waarschuwingen", "bronnen")
+ARTICLE_FIELDS = ("model", "titel", "intro", "artikel", "nog_niet_bekend", "videoscript", "youtube_titel",
+                  "youtube_beschrijving", "tiktok_tekst", "hashtags")
+
+
+def slim_ai(ai: dict | None) -> dict | None:
+    """AI verification + AI draft (see scanner/wrm_ai.py). None when the event was not checked."""
+    if not ai:
+        return None
+    out = {k: ai.get(k) for k in AI_FIELDS if ai.get(k) not in (None, "", [])}
+    art = ai.get("article")
+    if art:
+        out["article"] = {k: art.get(k) for k in ARTICLE_FIELDS if art.get(k) not in (None, "", [])}
+    return out
 
 
 def is_public_safe(e: dict) -> bool:
@@ -112,6 +131,17 @@ def main() -> int:
     now = datetime.now(timezone.utc)
     slimmed = [slim(e, i, now) for i, e in enumerate(events)]
 
+    if os.environ.get("WRM_LOCAL_SITE") == "1":
+        # Dashboard for the founder's own PC (served on 127.0.0.1 only): everything, no password.
+        data = {"scanned_at": report["scanned_at"], "mode": "local", "hidden": 0,
+                "sources": report["sources"], "events": slimmed}
+        if dest.exists():
+            shutil.rmtree(dest)
+        shutil.copytree(site_dir, dest)
+        (dest / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        print(f"[SITE] lokaal dashboard: {len(slimmed)} gebeurtenissen -> {dest}")
+        return 0
+
     password = os.environ.get("WRM_SITE_PASSWORD", "").strip()
     if not password and os.environ.get("WRM_PUBLIC_SAFE") != "1":
         print("[SITE] No WRM_SITE_PASSWORD and WRM_PUBLIC_SAFE is not 1: refusing to build a public site.")
@@ -120,6 +150,9 @@ def main() -> int:
     if mode == "public-safe":
         hidden = len(slimmed)
         slimmed = [e for e in slimmed if is_public_safe(e)]
+        for e in slimmed:  # AI drafts are internal: never on a public site
+            if e.get("ai"):
+                e["ai"].pop("article", None)
         hidden -= len(slimmed)
     else:
         hidden = 0
