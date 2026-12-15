@@ -1,4 +1,4 @@
-World Reality Monitor follows world news with its own scanner. Every hour it reads official measurement data (such as earthquakes and satellite fire detections), established newsrooms and public posts.
+Globe Watch Now follows world news with its own scanner. Every hour it reads official measurement data (such as earthquakes and satellite fire detections), established newsrooms and public posts.
 
 ## Check first, then publish
 

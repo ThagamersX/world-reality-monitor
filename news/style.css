@@ -7,8 +7,9 @@ a{color:inherit}
 .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
 nav{position:sticky;top:0;z-index:5;background:rgba(5,8,12,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--rule)}
 nav .wrap{display:flex;gap:6px 20px;align-items:center;flex-wrap:wrap;min-height:60px}
-.brand{font-weight:700;font-size:17px;margin-right:auto;display:flex;align-items:center;gap:10px;text-decoration:none}
-.brand::before{content:"";width:14px;height:14px;border-radius:50%;background:conic-gradient(var(--mint),var(--blue),var(--mint));box-shadow:0 0 14px var(--mint)}
+.brand{font-weight:800;font-size:18px;letter-spacing:-.01em;margin-right:auto;display:flex;align-items:center;gap:10px;text-decoration:none}
+.brand::before{content:"";width:30px;height:30px;background:url(logo.svg) center/contain no-repeat}
+.brand span{color:var(--mint);margin-left:-5px}
 nav .links{display:flex;gap:2px}
 nav .links a{text-decoration:none;font-size:14px;padding:9px 12px;color:var(--mute);border-radius:999px}
 nav .links a:hover{background:var(--panel);color:var(--ink)}

@@ -148,10 +148,17 @@ def cat_color(cat: str) -> str:
     return next((c for k, c in CAT_COLORS.items() if k in low), "#3ee6c4")
 
 
+def brand_html(name: str) -> str:
+    """Brand name with the last word in the accent colour (Globe Watch <span>Now</span>)."""
+    head, _, last = name.rpartition(" ")
+    return f"{e(head)} <span>{e(last)}</span>" if head else e(name)
+
+
 def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, og_type: str = "website",
          image: str = "", extra_head: str = "") -> str:
     full_title = title if title == cfg["name"] else f"{title} · {cfg['name']}"
     url = cfg["base_url"] + path
+    image = image or cfg["base_url"] + "share.png"
     ads = ""
     if re.fullmatch(r"ca-pub-\d{10,20}", cfg.get("adsense_client", "")):
         ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='
@@ -174,12 +181,13 @@ def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, o
 <meta name="theme-color" content="#05080c">
 <link rel="alternate" type="application/rss+xml" title="{e(cfg['name'])}" href="{root}feed.xml">
 <link rel="icon" href="{root}icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{root}apple-touch-icon.png">
 <link rel="stylesheet" href="{root}style.css">
 {extra_head}{ads}
 </head>
 <body>
 <nav><div class="wrap">
-  <a class="brand" href="{root}">{e(cfg['name'])}</a>
+  <a class="brand" href="{root}">{brand_html(cfg['name'])}</a>
   <div class="links"><a href="{root}">News</a><a href="{root}about/">How we work</a></div>
 </div></nav>
 {body}
@@ -344,7 +352,7 @@ def main() -> int:
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
-    for asset in ("style.css", "icon.svg"):
+    for asset in ("style.css", "icon.svg", "logo.svg", "apple-touch-icon.png", "share.png"):
         shutil.copy(tpl_dir / asset, dest / asset)
 
     write(dest / "index.html", render_index(cfg, arts, cats, None, ""))
