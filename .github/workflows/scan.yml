@@ -39,11 +39,20 @@ jobs:
           key: wrm-state-${{ github.run_id }}
           restore-keys: wrm-state-
 
+      # AI-verificatie (Claude) staat alleen aan als de variabele WRM_AI_ENABLED op 1 staat.
+      - name: AI-pakket installeren
+        if: vars.WRM_AI_ENABLED == '1'
+        run: pip install --quiet -r scanner/requirements-ai.txt
+
       - name: Scanner draaien
         working-directory: scanner
         env:
           BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WRM_AI_ENABLED: ${{ vars.WRM_AI_ENABLED }}
+          WRM_AI_PLAN: ${{ vars.WRM_AI_PLAN }}
+          WRM_AI_MONTHLY_BUDGET_USD: ${{ vars.WRM_AI_MONTHLY_BUDGET_USD }}
         run: python main.py
 
       # Veiligheid: zonder wachtwoord wordt er NIETS online gezet.

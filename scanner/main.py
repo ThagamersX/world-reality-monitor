@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 
+import wrm_ai
 import wrm_drafts
 import wrm_events
 import wrm_sources
@@ -122,6 +123,7 @@ def run_once() -> None:
     for e in events:
         e["is_new"] = any(l["is_new"] for l in e["leads"])
     events.sort(key=lambda e: wrm_events.priority(e, now), reverse=True)
+    report.append(wrm_ai.run_ai(events, STATE_FILE.parent, now))
 
     stamp = now.strftime("%Y%m%d_%H%M%S")
     drafts = wrm_drafts.write_drafts(events, DRAFTS_DIR, stamp)

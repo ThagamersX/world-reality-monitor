@@ -117,6 +117,34 @@ function visible() {
     [e.headline, e.status, e.loc?.label, ...(e.origin_names || []), ...e.leads.map(l => l.title)].join(" ").toLowerCase().includes(query)));
 }
 
+const VERDICT = {bevestigd: ["Bevestigd", "ok"], grotendeels_bevestigd: ["Grotendeels bevestigd", "ok"],
+  onbevestigd: ["Onbevestigd", "amb"], betwist: ["Betwist", "hot"], waarschijnlijk_onjuist: ["Waarschijnlijk onjuist", "hot"]};
+const CLAIM = {bevestigd: "✅", claim_van_partij: "🗣️", onbevestigd: "❓", betwist: "⚠️"};
+function aiBlock(e) {
+  const a = e.ai; if (!a) return "";
+  const [label, cls] = VERDICT[a.oordeel] || [a.oordeel, ""];
+  const claims = (a.claims || []).map(c => `<li>${CLAIM[c.status] || ""} ${esc(c.claim)}</li>`).join("");
+  const todo = (a.nog_te_controleren || []).map(x => `<li>☐ ${esc(x)}</li>`).join("");
+  const warn = [...(a.kopie_van_persbureau ? ["De meeste bronnen herhalen één persbureaubericht."] : []), ...(a.waarschuwingen || [])]
+    .map(w => `<li>⚠️ ${esc(w)}</li>`).join("");
+  const art = a.article;
+  const script = art ? (art.videoscript || []).map(s => `<li><b>${esc(s.tijd)}</b> ${esc(s.tekst)} <span class="src">${esc(s.beeld)}</span></li>`).join("") : "";
+  const artHtml = art ? `<details><summary>🤖 AI-concept: artikel en videoscript</summary>
+      <p class="small">Concept, nog niet gepubliceerd. Eerst nalezen en goedkeuren.</p>
+      <h4>${esc(art.titel)}</h4><p><b>${esc(art.intro)}</b></p>
+      <div style="white-space:pre-wrap">${esc(art.artikel)}</div>
+      ${(art.nog_niet_bekend || []).length ? `<p><b>Nog niet bekend:</b></p><ul>${art.nog_niet_bekend.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
+      <p><b>Videoscript</b></p><ul class="leads">${script}</ul>
+      <p><b>YouTube:</b> ${esc(art.youtube_titel)}</p><div class="small" style="white-space:pre-wrap">${esc(art.youtube_beschrijving)}</div>
+      <p><b>TikTok:</b> ${esc(art.tiktok_tekst)} ${esc((art.hashtags || []).join(" "))}</p>
+    </details>` : "";
+  return `<details><summary>🤖 AI-verificatie: <span class="badge ${cls}">${esc(label)}</span> ${esc(a.zekerheid)}% zeker</summary>
+      <p>${esc(a.samenvatting)}</p><ul>${claims}${warn}</ul>
+      ${todo ? `<p><b>Nog te controleren:</b></p><ul>${todo}</ul>` : ""}
+      <p class="small">${esc(a.model || "")} · ${esc(fmtTime(a.checked_at))} · hulpmiddel, geen eindoordeel</p>
+    </details>${artHtml}`;
+}
+
 function card(e) {
   const k = klass(e);
   const lead = e.lead_minutes != null && e.origins > 1 ? ` · ${e.lead_minutes} min vóór de rest` : "";
@@ -134,6 +162,7 @@ function card(e) {
     <div class="row"><span>Eerst: <b style="color:var(--ink)">${esc(e.first_source || "?")}</b>${esc(lead)}</span>
       ${e.loc ? `<span>📍 ${esc(e.loc.label || "")}${e.loc.exact ? "" : " (geschat)"}</span>` : ""}</div>
     ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Toon op kaart →</button>` : ""}
+    ${aiBlock(e)}
     <details><summary>${e.leads.length} bericht${e.leads.length === 1 ? "" : "en"} bekijken</summary><ul class="leads">${leads}</ul></details>
   </article>`;
 }
