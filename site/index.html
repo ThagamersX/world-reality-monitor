@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="nl">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,70 +11,75 @@
 <body>
 <nav><div class="wrap">
   <div class="brand">World Reality Monitor</div>
-  <div class="links"><a href="#kaart">Kaart</a><a href="#gebeurtenissen">Gebeurtenissen</a><a href="#bronnen">Bronnen</a></div>
+  <div class="links"><a href="#map-section">Map</a><a href="#events">Events</a><a href="#sources">Sources</a></div>
 </div></nav>
 
 <div id="lock" class="lock" hidden>
   <form id="lockform" class="lockcard">
-    <h2>Afgeschermd</h2>
-    <p class="small">Deze monitor bevat onbevestigde meldingen. Vul het wachtwoord in.</p>
-    <input id="pw" type="password" autocomplete="current-password" placeholder="Wachtwoord" required>
-    <label class="small"><input id="remember" type="checkbox" checked> Onthouden op dit toestel</label>
-    <button type="submit">Openen</button>
-    <p id="pwerr" class="err" hidden>Wachtwoord klopt niet.</p>
+    <h2>Restricted</h2>
+    <p class="small">This monitor contains unverified reports. Enter the password to continue.</p>
+    <input id="pw" type="password" autocomplete="current-password" placeholder="Password" required>
+    <label class="small"><input id="remember" type="checkbox" checked> Remember on this device</label>
+    <button type="submit">Open</button>
+    <p id="pwerr" class="err" hidden>Wrong password.</p>
   </form>
 </div>
 
 <main id="app" hidden>
 <header class="hero wrap">
-  <span class="snap" id="snap">Laden…</span>
-  <h1>Wat gebeurt er nu in de wereld?</h1>
-  <p>Automatische scan van nieuwssites, officiële meetdata en sociale media. Elke gebeurtenis krijgt een score voor het aantal <b>onafhankelijke</b> bronnen. Dat is geen waarheidsscore, en niets hiervan is gecontroleerd of gepubliceerd.</p>
+  <span class="snap" id="snap">Loading…</span>
+  <h1>What is happening in the world right now?</h1>
+  <p>Automatic scan of news sites, official measurements and social media. Each event gets a score for how many <b>independent</b> sources report it. That is not a truth score: nothing here has been checked by an editor yet.</p>
   <p id="modenote" class="small"></p>
 </header>
 
-<section id="kaart" class="wrap mapsec">
+<section id="map-section" class="wrap mapsec">
   <div class="mapbox">
     <div id="map"></div>
     <div class="legend">
-      <span><i style="background:var(--mint)"></i>Bevestigd / officieel</span>
-      <span><i style="background:var(--blue)"></i>Meerdere bronnen</span>
-      <span><i style="background:var(--amber)"></i>Deels bevestigd</span>
-      <span><i style="background:#9aa7b0"></i>1 bron</span>
-      <span><i style="background:var(--coral)"></i>Betwist / gevoelig</span>
+      <span><i style="background:var(--mint)"></i>Confirmed / official</span>
+      <span><i style="background:var(--blue)"></i>Multiple sources</span>
+      <span><i style="background:var(--amber)"></i>Partly corroborated</span>
+      <span><i style="background:#c3ccd3"></i>1 source</span>
+      <span><i style="background:var(--coral)"></i>Disputed / sensitive</span>
     </div>
   </div>
   <div class="gbar">
     <div class="fly" id="fly"></div>
-    <button id="projbtn" class="ghost">Platte kaart</button>
+    <button id="projbtn" class="ghost">Flat map</button>
   </div>
-  <p class="cap">Zoom in tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen. Een open cirkel = locatie geschat uit de kop (land of stad), een volle stip = gemeten locatie.</p>
+  <p class="cap">Zoom in down to street level. From zoom 11 you see the borders of municipalities, cities and towns. A ring = location estimated from the headline (country or city); a solid dot = measured location. The map shows the same filters as the list below.</p>
   <div class="figs" id="figs"></div>
 </section>
 
-<section id="gebeurtenissen" class="wrap">
-  <h2>Gebeurtenissen</h2>
-  <p class="lede">Sterkste bovenaan. 🆕 = nieuw sinds de vorige scan. Niveau 3 = gevoelig, altijd eerst menselijke goedkeuring.</p>
-  <div class="ctrl">
-    <div class="chips" id="chips"></div>
-    <input id="q" type="search" placeholder="Zoek in koppen, landen, bronnen…">
+<section id="events" class="wrap">
+  <h2>Events</h2>
+  <p class="lede">Strongest first. NEW = not seen in the previous scan. Level 3 = sensitive: always needs human approval before anything is published.</p>
+  <div class="filters">
+    <div class="frow"><span class="flabel">Topic</span><div class="chips" id="catchips"></div></div>
+    <div class="frow"><span class="flabel">Status</span><div class="chips" id="statchips"></div></div>
+    <div class="frow"><span class="flabel">Search</span>
+      <input id="q" type="search" placeholder="Headlines, countries, sources…">
+      <label class="toggle"><input type="checkbox" id="showunclear"> <span id="unclearlbl">Show unclear items</span></label>
+    </div>
   </div>
+  <p id="count" class="small"></p>
   <div class="evs" id="evs"></div>
-  <p id="none" class="small" hidden>Geen gebeurtenissen voor deze filter.</p>
+  <p id="none" class="small" hidden>No events match these filters.</p>
 </section>
 
-<section id="bronnen" class="wrap">
-  <h2>Bronnen bij de laatste scan</h2>
-  <p class="lede">Welke bronnen werkten, en hoeveel berichten ze gaven.</p>
-  <div class="paper"><table id="srctable"><thead><tr><th>Bron</th><th>Resultaat</th><th class="num">Berichten</th></tr></thead><tbody></tbody></table></div>
+<section id="sources" class="wrap">
+  <h2>Sources in the latest scan</h2>
+  <p class="lede">Which sources worked, and how many reports each one gave.</p>
+  <div class="paper"><table id="srctable"><thead><tr><th>Source</th><th>Result</th><th class="num">Reports</th></tr></thead><tbody></tbody></table></div>
 </section>
 
 <footer class="wrap small">
-  World Reality Monitor, interne controlewachtrij. Niets op deze pagina is geverifieerd nieuws.
-  Kaart: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
+  World Reality Monitor, internal review dashboard. Nothing on this page is verified news.
+  Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
   <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> ·
-  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data van OpenStreetMap</a>.
-  Landenlijst: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
+  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data from OpenStreetMap</a>.
+  Country list: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
 </footer>
 </main>
 
