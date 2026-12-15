@@ -8,7 +8,7 @@ Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashb
 
 ## Video's voor TikTok en YouTube Shorts
 
-`video/` maakt van elk AI-concept een korte verticale video met Vlaamse computerstem, ondertitels en kaart. Gratis en lokaal op je pc. Er wordt niets geüpload: jij keurt elke video goed in een keurscherm en uploadt zelf. Zie `video/LEESMIJ.md`.
+`video/` maakt van elk AI-concept een korte verticale video in het **Engels**: computerstem, ondertitels, kaart en echte archieffoto's of clips met een vrije licentie (Wikimedia Commons, met bronvermelding). Gratis en lokaal op je pc. Er wordt niets geüpload: jij keurt elke video goed in een keurscherm en uploadt zelf. Zie `video/LEESMIJ.md`.
 
 ## Wachtwoord
 

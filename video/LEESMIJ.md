@@ -1,13 +1,19 @@
 # WRM video-maker (TikTok en YouTube Shorts)
 
-Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920):
+Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920), **in het Engels**:
 
-- **Vlaamse computerstem** (Piper, stem `nl_BE-nathalie-medium`), draait op je eigen pc
+- **Engelse computerstem** (Piper, Britse stem `en_GB-cori-high`), draait op je eigen pc
+- **Engelse tekst**: de lokale AI (Ollama, dezelfde als in `START_LOKAAL.bat`) vertaalt het Nederlandse concept
+  naar het Engels, zonder feiten toe te voegen. Draait Ollama niet, dan maakt hij een Engelse tekst uit de bronkop.
 - **Grote ondertitels** die meelopen met de stem
-- **Kaart** die langzaam inzoomt op de plaats, met een rode stip en het land gemarkeerd
-- **Status** bovenaan (bevestigd, deels bevestigd, gevoelig) en de **bronnen** onderaan
+- **Kaart** die langzaam inzoomt op de plaats, met een rode stip en het land gemarkeerd (begin en einde)
+- **Echte foto's en videoclips** in het midden van de video, van **Wikimedia Commons**, alleen met een licentie
+  die commercieel gebruik toelaat: publiek domein (ook NASA, NOAA, USGS), CC0 of CC BY. In beeld staat
+  **FILE PHOTO** / **FILE FOOTAGE** en de maker + licentie; de credits staan ook in de beschrijving.
+  Geen geschikt beeld gevonden? Dan blijft het de kaart.
+- **Status** bovenaan (confirmed, partly confirmed, sensitive) en de **bronnen** onderaan
 
-Alles is gratis en lokaal: geen account, geen sleutel, geen abonnement.
+Alles is gratis: geen account, geen sleutel, geen abonnement.
 
 **Er wordt nooit iets geüpload.** Elke video wacht in `output\te_keuren` tot jij hem bekijkt.
 Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan klaar om te kopiëren.
@@ -29,11 +35,19 @@ Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan kl
 
 ## Goed om te weten
 
+- **Archiefbeelden, geen beelden van dit nieuws.** Wikimedia heeft zelden beelden van iets dat vandaag gebeurde.
+  Daarom zoekt de video-maker beelden van de **plaats** en het **soort gebeurtenis** (bv. "Malatya earthquake",
+  daarna "Malatya Turkey") en zet hij er FILE PHOTO bij. Kijk in het keurscherm of de foto past.
+- Echte nieuwsbeelden van persbureaus (Reuters, AP, ...) of van TikTok/YouTube/X mag je **niet** zomaar gebruiken.
+  Die worden dus nooit opgehaald.
+- Foto's met naamsvermelding-gelijk-delen (CC BY-SA) worden standaard overgeslagen. Wil je die toch:
+  `python maak_videos.py --ook-cc-by-sa`. Alleen de kaart: `python maak_videos.py --geen-beelden`.
+
 - Alleen concepten **met een AI-videoscript** worden een video. Die schrijft de AI van de scanner (Ollama) enkel
   voor nieuws dat ze als bevestigd beoordeelt. Wil je ook video's van concepten zonder AI, typ dan in deze map:
-  `python maak_videos.py --ook-sjablonen` (die lezen wel de originele, vaak Engelse, kop voor).
+  `python maak_videos.py --ook-sjablonen` (die lezen de originele kop van de bron voor).
 - Een video wordt maar één keer gemaakt per gebeurtenis. Opnieuw maken: `python maak_videos.py --opnieuw`.
-- **Niveau 3 (gevoelig)** krijgt een rode label in de video en een waarschuwing in het keurscherm.
+- **Niveau 3 (gevoelig)** krijgt een rood label SENSITIVE in de video en een waarschuwing in het keurscherm.
 - Een video van 30 seconden maken duurt ongeveer een halve minuut tot een minuut.
 - Bij het uploaden: zet het label voor **AI-/synthetische inhoud** aan (de stem is een computerstem).
   Dat staat ook in de controlelijst in `TE_POSTEN.txt`.
@@ -48,12 +62,15 @@ Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan kl
 | `output\goedgekeurd` | klaar om zelf te uploaden |
 | `output\afgekeurd` | niet gebruiken (kan terug) |
 | `stemmen` | de gedownloade stem |
+| `cache` | gedownloade foto's en clips (mag je wissen) |
 
 Per video: `video.mp4`, `voorbeeld.jpg` (miniatuur), `TE_POSTEN.txt` (titel, beschrijving, bronnen, controlelijst), `info.json`.
 
 ## Licenties
 
-- Stem: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0, wordt apart geïnstalleerd), stem `nl_BE-nathalie` (dataset CC0).
+- Stem: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0, wordt apart geïnstalleerd), stem `en_GB-cori` (LibriVox-opnames, publiek domein).
+  Andere Engelse Piper-stemmen zoals `en_US-ryan` en `en_US-hfc_male` zijn **niet-commercieel** (CC BY-NC-SA) en dus niet gebruikt.
+- Beelden: [Wikimedia Commons](https://commons.wikimedia.org), per bestand de licentie van de maker (credits in de video en de beschrijving).
 - Kaart: [Natural Earth](https://www.naturalearthdata.com) 1:110m (publiek domein), in `assets/world_110m.json`.
 - Lettertype: [Inter](https://github.com/rsms/inter) (SIL Open Font License, zie `assets/fonts/OFL.txt`).
 - ffmpeg via [imageio-ffmpeg](https://github.com/imageio/imageio-ffmpeg).

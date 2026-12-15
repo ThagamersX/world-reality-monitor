@@ -1,8 +1,9 @@
 """
 WRM video - voice-over (text to speech), 100% local and free.
 
-Uses Piper (https://github.com/OHF-Voice/piper1-gpl) with the Flemish voice
-"nl_BE-nathalie-medium" (dataset licence CC0). Runs on the CPU of your own PC,
+Uses Piper (https://github.com/OHF-Voice/piper1-gpl) with the British English voice
+"en_GB-cori-high" (trained on LibriVox recordings, dataset licence: public domain,
+so commercial use is allowed). Runs on the CPU of your own PC,
 no account, no internet once the voice is downloaded.
 
 Test mode (--test) makes silent audio of the right length, so the rest of the
@@ -16,9 +17,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 VOICES_DIR = HERE / "stemmen"
-DEFAULT_VOICE = "nl_BE-nathalie-medium"
+DEFAULT_VOICE = "en_GB-cori-high"
 RATE_TEST = 22050
-SPEED = 0.92            # < 1 = a bit faster than normal, suits short videos
+SPEED = 0.95            # < 1 = a bit faster than normal, suits short videos
 PAUSE_S = 0.30          # silence between two sentences
 
 
@@ -42,7 +43,7 @@ def clean_for_speech(text: str) -> str:
     t = re.sub(r"https?://\S+", "", text)
     t = re.sub(r"[*_#`>|\[\]]", "", t)
     t = re.sub(r"[\U0001F000-\U0001FAFF☀-➿]", "", t)
-    t = t.replace("&", " en ").replace("%", " procent")
+    t = t.replace("&", " and ").replace("%", " percent")
     return re.sub(r"\s+", " ", t).strip()
 
 

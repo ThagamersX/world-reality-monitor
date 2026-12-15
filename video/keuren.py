@@ -107,6 +107,9 @@ def page(state: str, msg: str = "") -> str:
         }[state]
         srcs = "".join(f'<li><a style="color:#93c5fd" href="{e(s.get("url", ""))}" target="_blank" rel="noopener">'
                        f'{e(s.get("name", ""))}</a></li>' for s in info.get("sources", []))
+        imgs = "".join(f'<li><a style="color:#93c5fd" href="{e(m.get("page", ""))}" target="_blank" rel="noopener">'
+                       f'{e(m.get("credit", ""))}</a> ({"clip" if m.get("kind") == "video" else "foto"})</li>'
+                       for m in info.get("media", [])) or "<li>Geen: alleen kaart</li>"
         tags = " ".join(h if h.startswith("#") else f"#{h}" for h in info.get("hashtags", []))
         cards.append(f"""
 <div class=card>
@@ -123,6 +126,7 @@ def page(state: str, msg: str = "") -> str:
   <p><b>Beschrijving</b> <button class=copy onclick="cp('ds{i}')">Kopieer</button></p><pre id=ds{i}>{e(info.get('description', ''))}\n\n{e(tags)}</pre>
   <p><b>TikTok</b> <button class=copy onclick="cp('tt{i}')">Kopieer</button></p><pre id=tt{i}>{e(info.get('tiktok', ''))} {e(tags)}</pre>
   <p><b>Bronnen</b></p><ul>{srcs}</ul>
+  <p><b>Beelden (archief, vrije licentie)</b></p><ul>{imgs}</ul>
   <p><a style="color:#93c5fd" href="/bestand/{state}/{n}/TE_POSTEN.txt" target="_blank">Alles + controlelijst (TE_POSTEN.txt)</a></p>
  </details>
 </div>""")

@@ -1,5 +1,6 @@
 """
-WRM video - picture: vertical 1080x1920 video with a moving map, title, status and subtitles.
+WRM video - picture: vertical 1080x1920 video with a moving map, real photos / clips,
+title, status and subtitles.
 
 Every frame is drawn with Pillow and sent to ffmpeg, which glues it to the voice-over.
 No paid service, no internet: the world map (Natural Earth, public domain) and the font
@@ -35,11 +36,11 @@ RED = (255, 59, 59)
 WHITE = (255, 255, 255)
 
 STATUS_STYLE = {           # (text on the video, colour)
-    "ok": ("BEVESTIGD DOOR MEERDERE BRONNEN", (22, 163, 74)),
-    "official": ("OFFICIËLE BRON", (37, 99, 235)),
-    "partial": ("DEELS BEVESTIGD", (217, 119, 6)),
-    "unconfirmed": ("NOG NIET BEVESTIGD", (217, 119, 6)),
-    "disputed": ("BETWIST", (220, 38, 38)),
+    "ok": ("CONFIRMED BY MULTIPLE SOURCES", (22, 163, 74)),
+    "official": ("OFFICIAL SOURCE", (37, 99, 235)),
+    "partial": ("PARTLY CONFIRMED", (217, 119, 6)),
+    "unconfirmed": ("NOT YET CONFIRMED", (217, 119, 6)),
+    "disputed": ("DISPUTED", (220, 38, 38)),
 }
 
 
@@ -191,12 +192,12 @@ def _pill(d: ImageDraw.ImageDraw, xy: tuple[int, int], text: str, colour, size: 
 
 
 def static_layer(spec: dict) -> Image.Image:
-    """Everything that does not move: top bar, status, title, place label, sources."""
+    """Everything that is always on screen: top bar, status, title, sources."""
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
-    # dark fades at top and bottom so text is readable on any map
-    for y in range(560):
-        a = int(235 * (1 - y / 560) ** 1.4)
+    # dark fades at top and bottom so text is readable on any map or photo
+    for y in range(620):
+        a = int(235 * (1 - y / 620) ** 1.3)
         d.line([(0, y), (W, y)], fill=(5, 9, 18, a))
     for y in range(H - 900, H):
         a = int(240 * ((y - (H - 900)) / 900) ** 1.3)
@@ -207,7 +208,7 @@ def static_layer(spec: dict) -> Image.Image:
     label, colour = STATUS_STYLE[status_kind(spec.get("status", ""))]
     x = _pill(d, (SAFE_X, 150), label, colour)
     if spec.get("level") == 3:
-        _pill(d, (x + 14, 150), "GEVOELIG", (127, 29, 29))
+        _pill(d, (x + 14, 150), "SENSITIVE", (127, 29, 29))
 
     tf = font(62)
     y = 248
@@ -215,22 +216,99 @@ def static_layer(spec: dict) -> Image.Image:
         d.text((SAFE_X, y), line, font=tf, fill=WHITE, stroke_width=3, stroke_fill=(0, 0, 0))
         y += 76
 
-    place = spec.get("place_label")
-    if place:
-        pf = font(34, bold=False)
-        tw = pf.getlength(place)
-        px, py = W / 2 - tw / 2, H * MARK_Y + 46
-        d.rounded_rectangle([px - 18, py - 8, px + tw + 18, py + 46], radius=12, fill=(0, 0, 0, 170))
-        d.text((px, py), place, font=pf, fill=WHITE)
-
     sf = font(30, bold=False)
     y = H - 400
-    for line in wrap("Bronnen: " + (spec.get("sources") or "zie beschrijving"), sf, W - 2 * SAFE_X - 120, 2):
+    for line in wrap("Sources: " + (spec.get("sources") or "see description"), sf, W - 2 * SAFE_X - 120, 2):
         d.text((SAFE_X, y), line, font=sf, fill=(210, 220, 235))
         y += 40
-    d.text((SAFE_X, y + 6), "Computerstem · nagekeken door een mens vóór publicatie", font=font(24, bold=False),
+    d.text((SAFE_X, y + 6), "AI voice · checked by a human before publishing", font=font(24, bold=False),
            fill=(150, 165, 190))
     return lay
+
+
+def place_layer(place: str | None) -> Image.Image | None:
+    """Label under the red dot (map scenes only)."""
+    if not place:
+        return None
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    pf = font(34, bold=False)
+    tw = pf.getlength(place)
+    px, py = W / 2 - tw / 2, H * MARK_Y + 46
+    d.rounded_rectangle([px - 18, py - 8, px + tw + 18, py + 46], radius=12, fill=(0, 0, 0, 170))
+    d.text((px, py), place, font=pf, fill=WHITE)
+    return lay
+
+
+def media_layer(item: dict) -> Image.Image:
+    """'FILE PHOTO' label + credit, shown on top of a photo or clip."""
+    lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    tag = "FILE FOOTAGE" if item.get("kind") == "video" else "FILE PHOTO"
+    f = font(26)
+    tw = f.getlength(tag)
+    x, y = W - SAFE_X - tw - 30, 540
+    d.rounded_rectangle([x, y, x + tw + 30, y + 48], radius=10, fill=(0, 0, 0, 190))
+    d.text((x + 15, y + 9), tag, font=f, fill=WHITE)
+    cf = font(22, bold=False)
+    lines = wrap(item.get("credit", ""), cf, W - 2 * SAFE_X, 2)
+    y = H - 470
+    for line in lines:
+        d.text((SAFE_X, y), line, font=cf, fill=(200, 210, 225), stroke_width=2, stroke_fill=(0, 0, 0))
+        y += 30
+    return lay
+
+
+def cover(img: Image.Image, w: int, h: int) -> Image.Image:
+    """Scales and crops a picture so it fills w x h (like a phone wallpaper)."""
+    img = img.convert("RGB")
+    s = max(w / img.width, h / img.height)
+    nw, nh = max(w, int(img.width * s + 0.5)), max(h, int(img.height * s + 0.5))
+    img = img.resize((nw, nh), Image.Resampling.LANCZOS)
+    left, top = (nw - w) // 2, (nh - h) // 2
+    return img.crop((left, top, left + w, top + h))
+
+
+def _darken(img: Image.Image, amount: float = 0.82) -> Image.Image:
+    return Image.eval(img, lambda v: int(v * amount))
+
+
+class Clip:
+    """Reads a video clip frame by frame (via ffmpeg), already cropped to 1080x1920. Loops if too short."""
+
+    def __init__(self, path: str, fps: int):
+        self.path, self.fps = path, fps
+        self.proc = None
+        self.last = None
+
+    def _open(self):
+        vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={self.fps}"
+        self.proc = subprocess.Popen([ffmpeg_exe(), "-loglevel", "error", "-i", self.path, "-an", "-vf", vf,
+                                      "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+                                     stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
+
+    def next(self) -> Image.Image:
+        size = W * H * 3
+        for _ in range(2):
+            if self.proc is None:
+                self._open()
+            buf = self.proc.stdout.read(size)
+            if len(buf) == size:
+                self.last = _darken(Image.frombytes("RGB", (W, H), buf))
+                return self.last
+            self.close()                     # end of clip: start again
+            if self.last is None:
+                break
+        if self.last is None:
+            raise RuntimeError("clip onleesbaar")
+        return self.last
+
+    def close(self):
+        if self.proc:
+            self.proc.stdout.close()
+            self.proc.kill()
+            self.proc.wait()
+            self.proc = None
 
 
 def subtitle_image(text: str) -> Image.Image:
@@ -277,15 +355,69 @@ def _ease(t: float) -> float:
     return t * t * (3 - 2 * t)
 
 
+def _map_frame(base: Image.Image, mx: float, my: float, t: float, duration: float) -> Image.Image:
+    z = OVERSCAN + (OVERSCAN * ZOOM_END - OVERSCAN) * _ease(min(1.0, t / max(duration, 0.1)))
+    cw, ch = W * OVERSCAN / z, H * OVERSCAN / z
+    box = (mx - cw / 2, my - ch * MARK_Y, mx + cw / 2, my + ch * (1 - MARK_Y))
+    return base.transform((W, H), Image.Transform.EXTENT, box, Image.Resampling.BILINEAR)
+
+
+def _photo_frame(big: Image.Image, local: float, length: float, flip: bool) -> Image.Image:
+    """Slow zoom + pan over a photo (the 'Ken Burns' effect)."""
+    p = _ease(min(1.0, local / max(length, 0.1)))
+    z = 1.0 + 0.10 * p
+    cw, ch = big.width / (PHOTO_OVERSCAN * z), big.height / (PHOTO_OVERSCAN * z)
+    cx = big.width / 2 + (big.width - cw) / 2 * (0.5 - p) * (1 if flip else -1)
+    cy = big.height / 2
+    box = (cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2)
+    return big.transform((W, H), Image.Transform.EXTENT, box, Image.Resampling.BILINEAR)
+
+
+PHOTO_OVERSCAN = 1.15
+
+
+def plan_scenes(spans: list[tuple[float, float]], media: list[dict], duration: float) -> list[dict]:
+    """First and last sentence on the map; the sentences in between show the photos / clip."""
+    scenes = []
+    n = len(spans)
+    mid = list(range(1, n - 1)) if n > 2 else ([1] if n == 2 else [])
+    for i, (a, b) in enumerate(spans):
+        start = 0.0 if i == 0 else a
+        end = duration if i == n - 1 else spans[i + 1][0]
+        item = media[mid.index(i) % len(media)] if media and i in mid else None
+        scenes.append({"start": start, "end": end, "media": item})
+    return scenes
+
+
 def render(spec: dict, audio: Path, subs: list[tuple[float, float, str]], out: Path,
            thumb: Path | None = None, fps: int = FPS) -> None:
-    """spec: title, status, level, sources, place_label, loc, duration (seconds)."""
+    """spec: title, status, level, sources, place_label, loc, duration (seconds), scenes (see plan_scenes)."""
     base, (mx, my) = draw_map(spec.get("loc"))
     overlay = static_layer(spec)
+    places = place_layer(spec.get("place_label"))
     show_marker = spec.get("loc") is not None
-    sub_imgs = {}
     duration = spec["duration"]
+    scenes = spec.get("scenes") or [{"start": 0.0, "end": duration, "media": None}]
     n = max(1, int(round(duration * fps)))
+
+    prepared = {}                        # scene index -> (kind, data, layer)
+
+    def prepare(k: int):
+        if k in prepared:
+            return prepared[k]
+        item = scenes[k]["media"]
+        res = ("map", None, None)
+        try:
+            if item and item["kind"] == "photo":
+                with Image.open(item["path"]) as im:
+                    big = _darken(cover(im, int(W * PHOTO_OVERSCAN), int(H * PHOTO_OVERSCAN)))
+                res = ("photo", big, media_layer(item))
+            elif item and item["kind"] == "video":
+                res = ("video", Clip(item["path"], fps), media_layer(item))
+        except Exception as exc:  # noqa: BLE001 - a broken file falls back to the map
+            print(f"[WARN] Beeld overgeslagen ({type(exc).__name__}): {item.get('title') if item else ''}")
+        prepared[k] = res
+        return res
 
     cmd = [ffmpeg_exe(), "-y", "-loglevel", "error",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
@@ -294,26 +426,39 @@ def render(spec: dict, audio: Path, subs: list[tuple[float, float, str]], out: P
            "-c:a", "aac", "-b:a", "160k", "-ar", "44100",
            "-shortest", "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    sub_imgs = {}
     bar_bg = (40, 50, 70)
     try:
         for i in range(n):
             t = i / fps
-            z = OVERSCAN + (OVERSCAN * ZOOM_END - OVERSCAN) * _ease(min(1.0, t / max(duration, 0.1)))
-            cw, ch = W * OVERSCAN / z, H * OVERSCAN / z
-            box = (mx - cw / 2, my - ch * MARK_Y, mx + cw / 2, my + ch * (1 - MARK_Y))
-            frame = base.transform((W, H), Image.Transform.EXTENT, box, Image.Resampling.BILINEAR).convert("RGBA")
-            if show_marker:
-                mp = marker_patch((t * 0.8) % 1.0)
-                frame.alpha_composite(mp, (int(W / 2 - mp.width / 2), int(H * MARK_Y - mp.height / 2)))
+            k = next((j for j, sc in enumerate(scenes) if sc["start"] <= t < sc["end"]), len(scenes) - 1)
+            kind, data, layer = prepare(k)
+            if kind == "photo":
+                frame = _photo_frame(data, t - scenes[k]["start"], scenes[k]["end"] - scenes[k]["start"], k % 2 == 0)
+            elif kind == "video":
+                try:
+                    frame = data.next()
+                except Exception:  # noqa: BLE001
+                    prepared[k] = ("map", None, None)
+                    kind, frame = "map", _map_frame(base, mx, my, t, duration)
+            else:
+                frame = _map_frame(base, mx, my, t, duration)
+            frame = frame.convert("RGBA")
+            if kind == "map":
+                if show_marker:
+                    mp = marker_patch((t * 0.8) % 1.0)
+                    frame.alpha_composite(mp, (int(W / 2 - mp.width / 2), int(H * MARK_Y - mp.height / 2)))
+                if places:
+                    frame.alpha_composite(places)
             frame.alpha_composite(overlay)
+            if kind != "map" and layer is not None:
+                frame.alpha_composite(layer)
             for start, end, text in subs:
                 if start <= t < end:
                     if text not in sub_imgs:
                         sub_imgs[text] = subtitle_image(text)
-                    si = sub_imgs[text]
                     pop = min(1.0, (t - start) / 0.12)     # quick pop-in
-                    y = int(1080 + 18 * (1 - pop))
-                    frame.alpha_composite(si, (0, y))
+                    frame.alpha_composite(sub_imgs[text], (0, int(1080 + 18 * (1 - pop))))
                     break
             d = ImageDraw.Draw(frame)
             d.rectangle([0, H - 14, W, H], fill=bar_bg)
@@ -325,5 +470,8 @@ def render(spec: dict, audio: Path, subs: list[tuple[float, float, str]], out: P
     finally:
         proc.stdin.close()
         code = proc.wait()
+        for kind, data, _ in prepared.values():
+            if kind == "video":
+                data.close()
     if code != 0:
         raise RuntimeError(f"ffmpeg stopte met foutcode {code}")

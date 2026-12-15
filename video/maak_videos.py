@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
 WRM video-maker: turns the newest draft articles into short vertical videos
-(TikTok / YouTube Shorts) with a Flemish computer voice, subtitles and a map.
+(TikTok / YouTube Shorts) in ENGLISH: computer voice, subtitles, a map and real
+photos / clips with a free licence (Wikimedia Commons, with credits).
 
 It NEVER uploads anything. Every video lands in output/te_keuren and waits for you.
 Approve or reject them with KEUR_VIDEOS.bat; upload the approved ones yourself.
 
   python maak_videos.py                 newest AI drafts -> videos (max 3 per run)
   python maak_videos.py --max 5         more per run
-  python maak_videos.py --ook-sjablonen also drafts WITHOUT AI (reads the original, often English, headline)
+  python maak_videos.py --ook-sjablonen also events WITHOUT an AI draft (English template from the headline)
+  python maak_videos.py --geen-beelden  map only, no photos from the internet
   python maak_videos.py --test          silent test voice (to check that everything works)
 """
 from __future__ import annotations
@@ -24,6 +26,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import wrm_video_english as english
+import wrm_video_media as media_mod
 import wrm_video_render as render
 import wrm_video_tts as tts
 
@@ -69,84 +73,91 @@ def sources_of(ev: dict, limit: int = 6) -> list[dict]:
     return out[:limit]
 
 
-def build_script(ev: dict, allow_template: bool) -> dict | None:
-    """What the voice says, and the texts to post. None = no video for this event."""
-    art = (ev.get("ai") or {}).get("article")
-    srcs = sources_of(ev)
-    strong = [s["name"] for s in srcs if s["tier"] in ("A", "B")][:3]
-    if art and art.get("videoscript"):
-        lines = [s.get("tekst", "").strip() for s in art["videoscript"] if (s.get("tekst") or "").strip()]
-        if not lines:
-            return None
-        return {
-            "kind": "ai",
-            "title": art.get("titel") or ev["headline"],
-            "lines": lines,
-            "youtube_title": art.get("youtube_titel") or art.get("titel") or ev["headline"],
-            "description": art.get("youtube_beschrijving") or art.get("intro", ""),
-            "tiktok": art.get("tiktok_tekst") or art.get("intro", ""),
-            "hashtags": art.get("hashtags") or [],
-            "sources": srcs,
-            "source_names": ", ".join(strong or [s["name"] for s in srcs[:3]]),
-        }
-    if not allow_template:
-        return None
-    if ev.get("independent_origins", 0) < 2:
-        return None
+def eligible(ev: dict, allow_template: bool) -> bool:
+    art = (ev.get("ai") or {}).get("article") or {}
+    if art.get("videoscript"):
+        return True
+    return allow_template and ev.get("independent_origins", 0) >= 2
+
+
+def template_script(ev: dict, srcs: list[dict], strong: list[str]) -> dict:
+    """English script without AI. Uses only the (mostly English) source headline: no invented facts."""
     status = render.status_kind(ev.get("verification_status", ""))
-    caveat = ("Meerdere onafhankelijke bronnen bevestigen dit." if status == "ok"
-              else "Dit is nog niet volledig bevestigd. We volgen het op.")
-    names = ", ".join(strong) or "meerdere bronnen"
+    caveat = {"ok": "Several independent sources confirm this.",
+              "official": "This comes from an official source. Other sources have not confirmed it yet.",
+              "disputed": "Sources contradict each other. Treat this with caution."}.get(
+        status, "This is not fully confirmed yet. We are following it.")
+    names = ", ".join(strong) or "several sources"
+    head = ev["headline"].rstrip(".")
     return {
-        "kind": "sjabloon",
-        "title": ev["headline"],
-        "lines": [ev["headline"] + ".", f"Dit melden {names}.", caveat,
-                  "Volg World Reality Monitor voor nagekeken nieuws."],
-        "youtube_title": ev["headline"],
-        "description": ev["headline"],
-        "tiktok": ev["headline"],
-        "hashtags": ["#nieuws", "#wereldnieuws"],
-        "sources": srcs,
-        "source_names": names,
+        "kind": "sjabloon", "title": head,
+        "lines": [head + ".", f"This is reported by {names}.", caveat,
+                  "Follow World Reality Monitor for checked news."],
+        "youtube_title": head, "description": f"{head}. {caveat}", "tiktok": f"{head}. {caveat}",
+        "hashtags": ["#news", "#worldnews", "#breakingnews"],
     }
 
 
-def posting_text(ev: dict, sc: dict) -> str:
+def build_script(ev: dict, translator=None) -> dict:
+    """What the voice says (in English), and the texts to post."""
+    srcs = sources_of(ev)
+    strong = [s["name"] for s in srcs if s["tier"] in ("A", "B")][:3]
+    art = (ev.get("ai") or {}).get("article")
+    sc = None
+    if art and art.get("videoscript"):
+        en = (translator or english.translate)(art)
+        if en:
+            sc = {"kind": "ai", "title": en["title"], "lines": en["voice_over"],
+                  "youtube_title": en.get("youtube_title") or en["title"],
+                  "description": en.get("youtube_description", ""), "tiktok": en.get("tiktok_text", ""),
+                  "hashtags": en.get("hashtags") or ["#news"]}
+        else:
+            print("[INFO] Engelse sjabloontekst gebruikt in plaats van de AI-tekst.")
+    sc = sc or template_script(ev, srcs, strong)
+    sc["sources"] = srcs
+    sc["source_names"] = ", ".join(strong or [s["name"] for s in srcs[:3]])
+    return sc
+
+
+def posting_text(ev: dict, sc: dict, media: list[dict]) -> str:
     tags = " ".join(h if h.startswith("#") else f"#{h}" for h in sc["hashtags"])
     src_lines = "\n".join(f"- {s['name']}: {s['url']}" for s in sc["sources"])
+    img_lines = "\n".join(f"- {m['credit']}: {m['page']}" for m in media)
+    images = f"\nImages (file photos, not of this exact event):\n{img_lines}\n" if media else ""
     yt_title = sc["youtube_title"][:90] + " #Shorts"
-    level = ev.get("publication_level")
     warn = ("\n!!! NIVEAU 3 - GEVOELIG: alleen posten als je de bronnen zelf gelezen hebt en zeker bent. !!!\n"
-            if level == 3 else "")
-    return f"""WORLD REALITY MONITOR - TEKST OM TE POSTEN
+            if ev.get("publication_level") == 3 else "")
+    return f"""WORLD REALITY MONITOR - TEKST OM TE POSTEN (Engels)
 {warn}
 Status van het nieuws: {ev.get('verification_status', '?')} (score {ev.get('corroboration_score', '?')}/100)
-Soort video: {"AI-script" if sc['kind'] == 'ai' else "sjabloon zonder AI (leest de originele kop)"}
+Soort video: {"AI-script (vertaald naar Engels)" if sc['kind'] == 'ai' else "sjabloon zonder AI (leest de originele kop)"}
 
 ===== YOUTUBE SHORTS =====
-Titel:
+Title:
 {yt_title}
 
-Beschrijving:
+Description:
 {sc['description']}
 
-Bronnen:
+Sources:
 {src_lines}
-
+{images}
 {tags}
 
 ===== TIKTOK =====
 {sc['tiktok']}
 
-Bronnen in de beschrijving van het profiel of in een reactie.
+Sources and image credits: see the link in bio / first comment.
 {tags}
 
 ===== VOOR JE UPLOADT (controlelijst) =====
 [ ] Video helemaal bekeken en beluisterd (uitspraak van namen ok?)
 [ ] Minstens 1 bron hierboven zelf geopend en gelezen
 [ ] Niets in de video dat niet in de bronnen staat
-[ ] YouTube: bij "Gewijzigde of synthetische content" eerlijk invullen (de stem is een computerstem)
-[ ] TikTok: label "AI-gegenereerde content" aanzetten
+[ ] Foto's passen bij het nieuws en tonen niets kwetsends (het zijn archiefbeelden)
+[ ] Fotocredits staan in de beschrijving (verplicht bij CC BY)
+[ ] YouTube: bij "Altered or synthetic content" eerlijk invullen (de stem is een computerstem)
+[ ] TikTok: label "AI-generated content" aanzetten
 """
 
 
@@ -157,16 +168,22 @@ def load_made() -> dict:
         return {}
 
 
-def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path) -> float:
+def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path, with_media: bool = True,
+             allow_sa: bool = False) -> float:
     folder.mkdir(parents=True, exist_ok=True)
+    loc = locate(ev)
+    media = media_mod.find_media(ev, loc, allow_sa=allow_sa) if with_media else []
+    if with_media:
+        print(f"       {sum(m['kind'] == 'photo' for m in media)} foto('s), "
+              f"{sum(m['kind'] == 'video' for m in media)} videoclip(s) met vrije licentie gevonden")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         parts, subs = [], []
         for i, line in enumerate(sc["lines"]):
-            p = tmp / f"zin_{i}.wav"
+            p = tmp / f"line_{i}.wav"
             speaker.speak(line, p)
             parts.append(p)
-        audio = tmp / "stem.wav"
+        audio = tmp / "voice.wav"
         spans = tts.join_wavs(parts, audio)
         for (start, end), line in zip(spans, sc["lines"]):
             pieces = render.split_subtitles(tts.clean_for_speech(line))
@@ -177,26 +194,29 @@ def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path) -> 
                 subs.append((t, t + dur, piece))
                 t += dur
         duration = tts.wav_seconds(audio)
-        loc = locate(ev)
         place = None
         if loc:
             place = loc.get("label") or ""
             if not loc.get("exact"):
-                place = f"{place} (plaats geschat)"
+                place = f"{place} (approx. location)"
         spec = {
             "title": sc["title"], "status": ev.get("verification_status", ""),
             "level": ev.get("publication_level"), "sources": sc["source_names"],
             "place_label": place, "loc": loc, "duration": duration,
+            "scenes": render.plan_scenes(spans, media, duration),
         }
         render.render(spec, audio, subs, folder / "video.mp4", thumb=folder / "voorbeeld.jpg")
-    (folder / "TE_POSTEN.txt").write_text(posting_text(ev, sc), encoding="utf-8")
+    (folder / "TE_POSTEN.txt").write_text(posting_text(ev, sc, media), encoding="utf-8")
+    credits = "\n".join(f"{m['credit']}: {m['page']}" for m in media)
+    description = sc["description"] + (f"\n\nImages (file photos):\n{credits}" if media else "")
     info = {
         "key": event_key(ev), "status": "te_keuren", "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "title": sc["title"], "kind": sc["kind"], "seconds": round(duration, 1), "voice": speaker.voice_name,
         "verification_status": ev.get("verification_status"), "level": ev.get("publication_level"),
         "score": ev.get("corroboration_score"), "lines": sc["lines"], "sources": sc["sources"],
-        "youtube_title": sc["youtube_title"], "description": sc["description"], "tiktok": sc["tiktok"],
+        "youtube_title": sc["youtube_title"], "description": description, "tiktok": sc["tiktok"],
         "hashtags": sc["hashtags"],
+        "media": [{k: m[k] for k in ("kind", "title", "page", "credit", "license")} for m in media],
     }
     (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     return duration
@@ -207,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max", type=int, default=3, help="hoeveel video's per keer (standaard 3)")
     ap.add_argument("--ook-sjablonen", action="store_true", help="ook concepten zonder AI-script")
     ap.add_argument("--test", action="store_true", help="stille teststem in plaats van Piper")
+    ap.add_argument("--geen-beelden", action="store_true", help="alleen kaart, geen foto's/clips zoeken")
+    ap.add_argument("--ook-cc-by-sa", action="store_true", help="ook beelden met CC BY-SA-licentie")
     ap.add_argument("--opnieuw", action="store_true", help="ook video's maken die al eens gemaakt zijn")
     ap.add_argument("--events", default=str(EVENTS_FILE), help="pad naar LAATSTE_events.json")
     args = ap.parse_args(argv)
@@ -220,9 +242,8 @@ def main(argv: list[str] | None = None) -> int:
     made = {} if args.opnieuw else load_made()
     todo = []
     for ev in events:
-        sc = build_script(ev, args.ook_sjablonen)
-        if sc and event_key(ev) not in made:
-            todo.append((ev, sc))
+        if eligible(ev, args.ook_sjablonen) and event_key(ev) not in made:
+            todo.append(ev)
     if not todo:
         n_ai = sum(1 for e in events if (e.get("ai") or {}).get("article"))
         print(f"[INFO] Niets nieuws om te maken ({n_ai} AI-concepten, allemaal al gedaan of geen videoscript).")
@@ -239,12 +260,14 @@ def main(argv: list[str] | None = None) -> int:
     TODO_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M")
     done = 0
-    for ev, sc in todo[:args.max]:
-        folder = TODO_DIR / f"{stamp}_{slugify(sc['title'])}"
-        print(f"[BEZIG] {sc['title']}")
+    for ev in todo[:args.max]:
+        print(f"[BEZIG] {ev['headline']}")
         t0 = time.time()
         try:
-            secs = make_one(ev, sc, speaker, locate, folder)
+            sc = build_script(ev)
+            folder = TODO_DIR / f"{stamp}_{slugify(sc['title'])}"
+            secs = make_one(ev, sc, speaker, locate, folder, with_media=not args.geen_beelden,
+                            allow_sa=args.ook_cc_by_sa)
         except Exception as exc:  # noqa: BLE001 - one bad video must not stop the rest
             print(f"[FOUT] Video mislukt: {exc}")
             continue

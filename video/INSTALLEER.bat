@@ -1,14 +1,14 @@
 @echo off
 rem ==========================================================
-rem  WRM video-maker: eenmalig installeren (gratis, ongeveer 200 MB)
+rem  WRM video-maker: eenmalig installeren (gratis, ongeveer 300 MB)
 rem ==========================================================
 cd /d "%~dp0"
 echo [1/3] Programma's installeren...
 python -m pip install --upgrade -r requirements.txt
 if errorlevel 1 goto fout
 echo.
-echo [2/3] Vlaamse stem downloaden (nl_BE-nathalie-medium, ongeveer 60 MB)...
-python -m piper_tts.download_voices --download-dir stemmen nl_BE-nathalie-medium
+echo [2/3] Engelse stem downloaden (en_GB-cori-high, ongeveer 110 MB)...
+python -m piper_tts.download_voices --download-dir stemmen en_GB-cori-high
 if errorlevel 1 goto fout
 echo.
 echo [3/3] Testen...

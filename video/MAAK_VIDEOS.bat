@@ -7,6 +7,8 @@ cd /d "%~dp0"
 
 rem ---- Instellingen (pas aan als je wilt) ----
 set AANTAL=3
+rem Zelfde AI-model als START_LOKAAL.bat (vertaalt het script naar het Engels):
+set WRM_OLLAMA_MODEL=qwen3.5:4b
 rem ---------------------------------------------
 
 python maak_videos.py --max %AANTAL% %*
