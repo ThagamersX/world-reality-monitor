@@ -2,7 +2,7 @@ name: Scan en dashboard
 
 on:
   schedule:
-    - cron: "41 * * * *"   # elk uur, 41 minuten na het uur (UTC)
+    - cron: "41 * * * *" in "7 * * * *"   # elk uur, 41 minuten na het uur (UTC)
   workflow_dispatch: {}     # handmatig starten via de knop "Run workflow"
   push:
     branches: [main]
