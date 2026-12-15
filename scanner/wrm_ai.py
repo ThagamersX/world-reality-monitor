@@ -42,7 +42,7 @@ PLANS = {
                "verifications_per_day": 500, "articles_per_day": 200, "budget": 0},
 }
 OLLAMA_URL = "http://localhost:11434/api/chat"
-OLLAMA_DEFAULT_MODEL = "qwen3.5:9b"     # for a GPU with ~12 GB; see LEESMIJ for other PCs
+OLLAMA_DEFAULT_MODEL = "qwen3.5:4b"     # fits 8 GB video memory (RTX 3060 Ti / 3070 Ti); see README
 OLLAMA_TIMEOUT_SECONDS = 900
 ARTICLE_TEXT_CHARS = 2500                # per source, for the local check
 VERIFICATIONS_PER_RUN = 4

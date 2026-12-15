@@ -30,7 +30,7 @@ Alles draait op je eigen pc en internet. Het kost niets, behalve stroom. De pc m
    | 16 GB | `ollama pull gemma4:12b` |
    | 24 GB of meer | `ollama pull qwen3.5:27b` |
 
-   Kies je een ander model dan `qwen3.5:9b`, pas dan in `START_LOKAAL.bat` de regel `set WRM_OLLAMA_MODEL=...` aan.
+   Kies je een ander model dan `qwen3.5:4b`, pas dan in `START_LOKAAL.bat` de regel `set WRM_OLLAMA_MODEL=...` aan.
 3. Pak de hele map uit (niet alleen `scanner`), bijvoorbeeld in `C:\WRM\world-reality-monitor`.
 
 **Starten:** dubbelklik op **`START_LOKAAL.bat`**. Hij scant elke 2 minuten en opent je dashboard op `http://127.0.0.1:8080`. Dat dashboard is alleen op je eigen pc te zien. Stoppen: sluit de vensters.

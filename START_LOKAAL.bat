@@ -10,7 +10,7 @@ rem ---- Instellingen (pas aan als je wilt) ----
 set MINUTEN=2
 set WRM_AI_ENABLED=1
 set WRM_AI_PLAN=lokaal
-set WRM_OLLAMA_MODEL=qwen3.5:9b
+set WRM_OLLAMA_MODEL=qwen3.5:4b
 rem Geen AI? Zet WRM_AI_ENABLED hierboven op 0.
 rem ---------------------------------------------
 
