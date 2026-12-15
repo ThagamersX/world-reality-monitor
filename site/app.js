@@ -68,7 +68,8 @@ async function load() {
 }
 
 /* ---------- state + filters ---------- */
-let DATA, map;
+let DATA, map, SEL = null;
+const mobile = () => matchMedia("(max-width:1000px)").matches;
 const F = {cats: new Set(), status: "all", q: "", unclear: false};
 const STATUS_FILTERS = [
   ["all", "All", () => true],
@@ -110,26 +111,96 @@ function start(data) {
   $("#unclearlbl").textContent = `Show unclear items (${nUnclear})`;
   $("#showunclear").onchange = ev => { F.unclear = ev.target.checked; rerender(); };
   $("#q").oninput = ev => { F.q = ev.target.value.trim().toLowerCase(); rerender(); };
+  $("#searchbox").hidden = false;
+  $("#srcbtn").hidden = false;
+  $("#srcbtn").onclick = () => $("#sources").showModal();
+  $("#tabs").hidden = false;
+  $("#tabs").onclick = ev => { const b = ev.target.closest("[data-tab]"); if (b) setTab(b.dataset.tab); };
+  $("#detclose").onclick = () => document.body.classList.remove("sel-open");
+  document.addEventListener("keydown", onKey);
   // A source photo that no longer loads: show the place photo instead.
-  $("#evs").addEventListener("error", ev => {
+  $("#detail").addEventListener("error", ev => {
     const fig = ev.target.closest?.("figure.evimg");
     if (!fig || ev.target.tagName !== "IMG" || fig.dataset.place) return;
     const e = DATA.events.find(x => x.id === fig.dataset.ph);
     if (e) { fig.outerHTML = placeholder(e); hydratePhotos(); }
   }, true);
-  renderFigs(); rerender(); renderSources(); initMap();
+  $("#detail").onclick = ev => {
+    const b = ev.target.closest("[data-map]"); if (!b) return;
+    const e = DATA.events.find(x => x.id === b.dataset.map);
+    if (e) { if (mobile()) { document.body.classList.remove("sel-open"); setTab("map"); } flyTo(e); }
+  };
+  renderFigs(); renderTicker(); rerender(); renderSources(); initMap();
+  const first = visible()[0];
+  if (first && !mobile()) select(first.id, {fly: false});
+}
+
+/* ---------- selection: list row, map dot and detail panel stay in step ---------- */
+function select(id, {fly = true, scroll = true, open = true} = {}) {
+  const e = DATA.events.find(x => x.id === id); if (!e) return;
+  SEL = id;
+  for (const r of document.querySelectorAll("#rows .erow")) r.setAttribute("aria-selected", r.dataset.id === id);
+  const row = document.querySelector(`#rows .erow[data-id="${CSS.escape(id)}"]`);
+  if (row && scroll) row.scrollIntoView({block: "nearest"});
+  $("#detail").innerHTML = card(e);
+  $("#det").scrollTop = 0;
+  hydratePhotos();
+  markMap();
+  if (fly && e.loc && map && !(mobile() && document.body.dataset.tab !== "map")) flyTo(e);
+  if (open && mobile()) document.body.classList.add("sel-open");
+}
+function flyTo(e) {
+  if (!map || !e.loc) return;
+  map.flyTo({center: pos(e), zoom: Math.max(map.getZoom(), e.loc.exact ? 5.5 : 4), speed: 1.3});
+  openPopup(e);
+}
+function setTab(t) {
+  document.body.dataset.tab = t;
+  for (const b of document.querySelectorAll("#tabs [data-tab]")) b.setAttribute("aria-pressed", b.dataset.tab === t);
+  if (t === "map" && map) requestAnimationFrame(() => map.resize());
+}
+function onKey(ev) {
+  if (ev.target.closest?.("input, textarea, select") || ev.metaKey || ev.ctrlKey || ev.altKey) {
+    if (ev.key === "Escape" && ev.target.id === "q") ev.target.blur();
+    return;
+  }
+  if (ev.key === "/") { ev.preventDefault(); $("#q").focus(); return; }
+  if (!["ArrowDown", "ArrowUp", "j", "k"].includes(ev.key)) return;
+  const ids = [...document.querySelectorAll("#rows .erow")].map(r => r.dataset.id);
+  if (!ids.length) return;
+  ev.preventDefault();
+  const i = ids.indexOf(SEL), down = ev.key === "ArrowDown" || ev.key === "j";
+  select(ids[i < 0 ? 0 : Math.max(0, Math.min(ids.length - 1, i + (down ? 1 : -1)))], {open: false});
+}
+
+/* ---------- breaking ticker: new and strong events, newest first ---------- */
+function renderTicker() {
+  const pick = baseList().filter(e => e.is_new || e.origins >= 2 || e.status === "official")
+    .sort((a, b) => (b.is_new - a.is_new) || new Date(b.last_seen) - new Date(a.last_seen)).slice(0, 12);
+  if (!pick.length) { $("#ticker").hidden = true; return; }
+  const items = pick.map(e => `<button data-t="${esc(e.id)}"><i>${esc(ago(e.last_seen).replace(" ago", ""))}</i>${esc(e.title)}</button>`).join("");
+  $("#ticker").innerHTML = `<b>● LIVE</b><div class="tw"><div class="tt" style="--dur:${Math.max(30, pick.length * 7)}s">${items}${items}</div></div>`;
+  $("#ticker").hidden = false;
+  $("#ticker").onclick = ev => {
+    const b = ev.target.closest("[data-t]"); if (!b) return;
+    if (!visible().some(e => e.id === b.dataset.t)) clearFilters();
+    select(b.dataset.t);
+  };
+}
+function clearFilters() {
+  F.cats.clear(); F.status = "all"; F.q = ""; $("#q").value = ""; rerender();
 }
 
 function renderFigs() {
   const ev = baseList(), src = DATA.sources;
   const figs = [
-    [ev.length, "clear events"],
-    [ev.filter(e => e.origins >= 2).length, "with 2+ sources"],
-    [ev.filter(e => e.status === "confirmed" || e.status === "official").length, "official / confirmed"],
-    [ev.filter(e => e.is_new).length, "new since last scan"],
-    [`${src.filter(s => s.result === "ok").length}/${src.length}`, "sources working"],
+    [ev.length, "events", ""],
+    [ev.filter(e => e.origins >= 2).length, "2+ sources", ""],
+    [ev.filter(e => e.is_new).length, "new", ""],
+    [ev.filter(e => e.level === 3).length, "level 3", "hot"],
+    [`${src.filter(s => String(s.result).startsWith("ok")).length}/${src.length}`, "sources ok", ""],
   ];
-  $("#figs").innerHTML = figs.map(([n, l]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join("");
+  $("#figs").innerHTML = figs.map(([n, l, c]) => `<div title="${esc(l)}"><b class="${c}">${esc(n)}</b><span>${esc(l)}</span></div>`).join("");
 }
 
 function renderChips() {
@@ -138,8 +209,11 @@ function renderChips() {
   const counts = {};
   pool.forEach(e => e.categories.forEach(c => counts[c] = (counts[c] || 0) + 1));
   const cats = Object.keys(DATA.categories).filter(c => counts[c] || F.cats.has(c));
+  const sl = $("#catchips").scrollLeft;
   $("#catchips").innerHTML = `<button data-c="" aria-pressed="${F.cats.size === 0}">All topics</button>` +
     cats.map(c => `<button data-c="${esc(c)}" aria-pressed="${F.cats.has(c)}">${CAT_ICON[c] || ""} ${esc(DATA.categories[c])} <small>${counts[c] || 0}</small></button>`).join("");
+  $("#catchips").scrollLeft = sl;
+  $("#catchips").onwheel = ev => { if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.currentTarget.scrollLeft += ev.deltaY; ev.preventDefault(); } };
   $("#catchips").onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
     const c = b.dataset.c;
@@ -215,7 +289,7 @@ const photoWatch = "IntersectionObserver" in window ? new IntersectionObserver(e
   for (const en of entries) if (en.isIntersecting) { photoWatch.unobserve(en.target); fillPlace(en.target); }
 }, {rootMargin: "400px"}) : null;
 function hydratePhotos() {
-  for (const fig of document.querySelectorAll("#evs figure[data-place]:not([data-watch])")) {
+  for (const fig of document.querySelectorAll("#detail figure[data-place]:not([data-watch])")) {
     fig.dataset.watch = "1";
     photoWatch ? photoWatch.observe(fig) : fillPlace(fig);
   }
@@ -253,17 +327,28 @@ function card(e) {
   </article>`;
 }
 
+// One compact line in the list. The full event opens in the detail panel.
+const CAT_COLOR = {war: COLORS.coral, disaster: COLORS.coral, accident: COLORS.coral, crime: COLORS.coral, humanitarian: COLORS.coral,
+  politics: COLORS.blue, diplomacy: COLORS.blue, economy: COLORS.amber, markets: COLORS.amber, energy: COLORS.amber};
+function row(e) {
+  const k = klass(e), c0 = e.categories[0];
+  const th = e.media?.image
+    ? `<img src="${esc(e.media.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
+    : (CAT_ICON[c0] || "🌍");
+  return `<button class="erow" role="option" data-id="${esc(e.id)}" aria-selected="${e.id === SEL}" style="--c:${CAT_COLOR[c0] || COLORS.mint};--s:${Math.max(0, Math.min(100, +e.score || 0)) / 100}">
+    <span class="th">${th}</span>
+    <span><span class="m">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}">${esc(e.status_label)}</span>${e.level === 3 ? `<span class="badge hot">L3</span>` : ""}<span>${esc(ago(e.last_seen))}</span></span>
+    <h3>${esc(e.title)}</h3>
+    <span class="m"><span class="cat">${esc(DATA.categories[c0] || c0 || "")}</span>${e.loc ? `<span>· ${esc(e.loc.label.split(",")[0])}</span>` : ""}<span>· ${esc(e.origins ?? e.leads.length)} src</span></span></span>
+    <span class="sbar"></span></button>`;
+}
+
 function renderEvents() {
   const list = visible();
-  $("#evs").innerHTML = list.slice(0, 300).map(card).join("");
-  $("#count").textContent = `${list.length} event${list.length === 1 ? "" : "s"}${list.length > 300 ? " (showing the strongest 300)" : ""}`;
+  $("#rows").innerHTML = list.slice(0, 300).map(row).join("");
+  $("#count").textContent = `${list.length} event${list.length === 1 ? "" : "s"}${list.length > 300 ? " (strongest 300)" : ""}`;
   $("#none").hidden = list.length > 0;
-  hydratePhotos();
-  $("#evs").onclick = ev => {
-    const b = ev.target.closest("[data-map]"); if (!b) return;
-    const e = DATA.events.find(x => x.id === b.dataset.map);
-    if (e && map) { $("#map-section").scrollIntoView(); map.flyTo({center: pos(e), zoom: e.loc.exact ? 7 : 4.5, speed: 1.4}); openPopup(e); }
-  };
+  $("#rows").onclick = ev => { const b = ev.target.closest(".erow"); if (b) select(b.dataset.id, {scroll: false}); };
 }
 
 function renderSources() {
@@ -296,6 +381,7 @@ function geojson() {
   }))};
 }
 function updateMap() { const s = map?.getSource("wrm-events"); if (s) s.setData(geojson()); }
+function markMap() { if (map?.getLayer("wrm-sel")) map.setFilter("wrm-sel", ["==", ["get", "id"], SEL || ""]); }
 
 let popup;
 function openPopup(e) {
@@ -303,15 +389,8 @@ function openPopup(e) {
   popup?.remove();
   const html = `<b>${esc(e.title)}</b><span>${esc(e.status_label)} · score ${esc(e.score)} · ${esc(ago(e.last_seen))}</span>
     <span>${e.categories.map(c => esc(DATA.categories[c] || c)).join(" · ")}</span>
-    ${e.level === 3 ? "<span style='color:#ff9a8f'>Sensitive: needs approval</span>" : ""}<button data-card="${esc(e.id)}">Open event →</button>`;
-  popup = new maplibregl.Popup({offset: 12, maxWidth: "300px"}).setLngLat(pos(e)).setHTML(html).addTo(map);
-  popup.getElement().addEventListener("click", ev => {
-    const b = ev.target.closest("[data-card]"); if (!b) return;
-    let el = document.getElementById(b.dataset.card);
-    if (!el) { F.cats.clear(); F.status = "all"; F.q = ""; $("#q").value = ""; rerender(); el = document.getElementById(b.dataset.card); }
-    document.querySelectorAll(".ev.hl").forEach(x => x.classList.remove("hl"));
-    el?.classList.add("hl"); el?.scrollIntoView({block: "center"});
-  });
+    ${e.level === 3 ? "<span style='color:#ff9a8f'>Sensitive: needs approval</span>" : ""}`;
+  popup = new maplibregl.Popup({offset: 12, maxWidth: "280px", closeOnClick: false}).setLngLat(pos(e)).setHTML(html).addTo(map);
 }
 
 const FLY = [
@@ -333,6 +412,7 @@ function initMap() {
   map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), "top-right");
   map.addControl(new maplibregl.FullscreenControl(), "top-right");
   map.addControl(new maplibregl.ScaleControl({unit: "metric"}), "bottom-right");
+  if ("ResizeObserver" in window) new ResizeObserver(() => map.resize()).observe($("#map-section"));
 
   $("#fly").innerHTML = FLY.map(([l], i) => `<button data-i="${i}">${esc(l)}</button>`).join("");
   $("#fly").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; const [, c, z] = FLY[b.dataset.i]; map.flyTo({center: c, zoom: z, speed: 1.4}); };
@@ -376,9 +456,13 @@ function initMap() {
       "circle-opacity": ["case", ["==", ["get", "exact"], 1], 0.95, 0.2],
       "circle-stroke-color": ["case", ["==", ["get", "exact"], 1], "#ffffff", ["get", "color"]],
       "circle-stroke-width": ["case", ["==", ["get", "exact"], 1], 1, 2]}});
+    map.addLayer({id: "wrm-sel", type: "circle", source: "wrm-events", filter: ["==", ["get", "id"], SEL || ""], paint: {
+      "circle-radius": ["+", ["get", "r"], 7], "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#ffffff", "circle-stroke-width": 2}});
     map.on("click", "wrm-dot", ev => {
-      const e = DATA.events.find(x => x.id === ev.features[0].properties.id);
-      if (e) openPopup(e);
+      const id = ev.features[0].properties.id;
+      if (!visible().some(e => e.id === id)) return;
+      select(id, {fly: false});
+      openPopup(DATA.events.find(x => x.id === id));
     });
     map.on("mouseenter", "wrm-dot", () => map.getCanvas().style.cursor = "pointer");
     map.on("mouseleave", "wrm-dot", () => map.getCanvas().style.cursor = "");
