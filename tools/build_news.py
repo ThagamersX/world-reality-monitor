@@ -20,6 +20,9 @@ person put in that folder. An article is a Markdown file with a small header:
     image_caption: File photo of ...                                  (optional)
     video: https://www.youtube.com/watch?v=...  or a .webm/.mp4 file from Wikimedia Commons (optional)
     video_credit: Video: ...        (optional)
+    embed: https://bsky.app/profile/did:plc:.../post/...  or  https://t.me/channel/123   (optional:
+           a post with a photo or video from the scene, shown with the platform's own embed, not copied)
+    embed_credit: Video posted by ... Not independently verified.   (optional)
     ---
     Article text in Markdown, in our own words...
 
@@ -125,6 +128,7 @@ def read_article(path: Path) -> dict:
         "image": img if img.startswith("https://") else "", "image_credit": meta.get("image_credit", ""),
         "image_link": link if link.startswith("https://") else "", "image_caption": meta.get("image_caption", ""),
         "video": video_embed(meta.get("video", "")), "video_credit": meta.get("video_credit", ""),
+        "embed": post_embed(meta.get("embed", "")), "embed_credit": meta.get("embed_credit", ""),
         "html": body_html, "sources_html": sources_html, "minutes": max(1, round(words / 220)),
     }
 
@@ -149,6 +153,38 @@ def video_embed(url: str) -> dict | None:
     if host == "upload.wikimedia.org" and re.search(r"\.(webm|mp4|ogv)$", u.path, re.I):
         return {"kind": "file", "src": url}
     return None
+
+
+def post_embed(url: str) -> dict | None:
+    """A public Bluesky or Telegram post, shown with the platform's official embed (the post is not copied)."""
+    u = urlparse((url or "").strip())
+    if u.scheme != "https":
+        return None
+    host = u.netloc.lower().removeprefix("www.")
+    m = re.fullmatch(r"/profile/([\w.:-]+)/post/([\w-]+)/?", u.path)
+    if host == "bsky.app" and m:
+        return {"kind": "bluesky", "actor": m.group(1), "rkey": m.group(2), "url": f"https://bsky.app{u.path}"}
+    m = re.fullmatch(r"/(?:s/)?([A-Za-z][\w]{3,31})/(\d{1,12})/?", u.path)
+    if host in ("t.me", "telegram.me") and m:
+        return {"kind": "telegram", "post": f"{m.group(1)}/{m.group(2)}", "url": f"https://t.me/{m.group(1)}/{m.group(2)}"}
+    return None
+
+
+def embed_html(a: dict) -> str:
+    p = a.get("embed")
+    if not p:
+        return ""
+    cap = f"<figcaption>{e(a['embed_credit'])}</figcaption>" if a.get("embed_credit") else ""
+    if p["kind"] == "telegram":
+        inner = (f'<script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-post="{e(p["post"])}" '
+                 f'data-width="100%" data-dark="1"></script><noscript><a href="{e(p["url"])}">{e(p["url"])}</a></noscript>')
+    elif p["actor"].startswith("did:"):
+        inner = (f'<blockquote class="bluesky-embed" data-bluesky-uri="at://{e(p["actor"])}/app.bsky.feed.post/{e(p["rkey"])}">'
+                 f'<p><a href="{e(p["url"])}" target="_blank" rel="noopener">View the post on Bluesky</a></p></blockquote>'
+                 f'<script async src="https://embed.bsky.app/static/embed.js" charset="utf-8"></script>')
+    else:  # the official embed needs the account's id (did:...): show a plain link instead
+        inner = f'<p><a href="{e(p["url"])}" target="_blank" rel="noopener">View the post on Bluesky</a></p>'
+    return f'<figure class="post-embed">{inner}{cap}</figure>'
 
 
 # ---------- rendering ----------
@@ -307,6 +343,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
   {fig}
   <div class="prose">{a['html']}</div>
   {vid}
+  {embed_html(a)}
   {sources}
   {share}
 </article>

@@ -13,10 +13,6 @@ const REPO = (() => {
 const TOPIC = {conflict_security: "Conflict & Security", geopolitics: "Geopolitics", disasters: "Disasters",
   politics: "Politics", economy: "Economy", international_institutions: "International", humanitarian: "Humanitarian",
   general_news: "World"};
-const COMMONS = "https://commons.wikimedia.org/w/api.php";
-const FREE = /^(cc0|cc[ -]?zero|public domain|pd\b|pd-|cc[ -]by(-sa)?[ -]\d)/i;  // free licences, no NC/ND
-const BOOST = 'boost-templates:"Featured_picture|400% Quality_image|300% Valued_image|200%"';  // best photos first
-const SKIP = /\b(map|locator|logo|flag|coat of arms|emblem|seal|diagram|chart|icon|signature|earthquake|tsunami|disaster|damage|ruins|war|attack|fire|flood|victim|protest)\b/i;
 const MAX_URL = 7000;  // longer GitHub links can fail: then the text goes via the clipboard only
 
 let DATA = null;
@@ -102,6 +98,7 @@ function articleMarkdown(e, media) {
     ...(media.image ? [`image: ${media.image.url}`, `image_credit: ${media.image.credit}`,
                        `image_link: ${media.image.link}`, `image_caption: ${media.image.caption}`] : ["image: ", "image_credit: "]),
     ...(media.video ? [`video: ${media.video.url}`, `video_credit: ${media.video.credit}`] : ["video: "]),
+    ...(scenePost(e) ? [`embed: ${scenePost(e).url}`, `embed_credit: ${scenePost(e).credit}`] : ["embed: "]),
     "---", "",
   ].filter(x => x !== null);
   let body;
@@ -139,54 +136,21 @@ async function onClick(ev) {
   if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
   toast(tooLong && copied
     ? "GitHub is open. The article is long: click in the empty text box and paste (Ctrl+V). Read it through and click the green “Commit changes” button."
-    : `GitHub is open with the article${media.image ? " and a photo" : ""}${media.video ? " and a video" : ""}. Check that the photo fits, read it through and click the green “Commit changes” button. It will be on the news site within about 5 minutes.`);
+    : `GitHub is open with the article${media.image ? " and a photo" : ""}${media.video ? " and a video" : ""}${scenePost(e) ? " and a post from the scene (embed: line, delete it if you do not trust it)" : ""}. Check that the photo fits, read it through and click the green “Commit changes” button. It will be on the news site within about 5 minutes.`);
 }
 
-/* ---------- free photos and video from Wikimedia Commons ---------- */
-function placeTerms(e) {
-  const label = one(e.loc?.label || "");
-  const terms = [];
-  const after = label.match(/\bof (.+)$/i);           // "80 km E of Hachinohe, Japan" -> "Hachinohe, Japan"
-  for (const t of [after ? after[1] : label, ...label.split(",").slice(1)]) {
-    const c = one(t.split(",")[0]);
-    if (c && !/^\d/.test(c) && !terms.includes(c)) terms.push(c);
-  }
-  return terms.slice(0, 2);
-}
-const stripTags = h => { const d = document.createElement("div"); d.innerHTML = h || ""; return one(d.textContent); };
-const uploadUrl = u => String(u || "").split("?")[0].replace(/^https:\/\/thumb\.wikimedia\.org\//, "https://upload.wikimedia.org/");
-
-async function commons(search, kind) {
-  const q = new URLSearchParams({action: "query", format: "json", origin: "*", generator: "search", gsrnamespace: "6",
-    gsrlimit: "12", gsrsearch: `${search} filetype:${kind} ${BOOST}`, prop: "imageinfo",
-    iiprop: "url|extmetadata|size|mime", iiurlwidth: "1280"});
-  const r = await fetch(`${COMMONS}?${q}`);
-  if (!r.ok) return null;
-  const pages = Object.values((await r.json()).query?.pages || {}).sort((a, b) => a.index - b.index);
-  for (const p of pages) {
-    const ii = p.imageinfo?.[0], m = ii?.extmetadata || {};
-    const lic = one(m.LicenseShortName?.value);
-    if (!ii || !FREE.test(lic) || SKIP.test(p.title)) continue;
-    if (kind === "bitmap" && (ii.width < 900 || ii.width < ii.height)) continue;  // big enough and landscape
-    const artist = stripTags(m.Artist?.value) || "unknown";
-    return {url: kind === "bitmap" ? uploadUrl(ii.thumburl || ii.url) : ii.url, link: ii.descriptionurl,
-            license: lic, artist, credit: `${kind === "bitmap" ? "Photo" : "Video"}: ${artist.slice(0, 80)}, ${lic}, via Wikimedia Commons`};
-  }
-  return null;
+/* A post with a photo or video from the scene (Bluesky or Telegram). The news site shows it with the
+   platform's own embed, so the post stays on Bluesky/Telegram and its maker keeps the credit. */
+function scenePost(e) {
+  const p = e.scene_post;
+  if (!p?.url) return null;
+  const at = String(p.post_uri || "").match(/^at:\/\/(did:[a-z0-9:._-]+)\/app\.bsky\.feed\.post\/([\w-]+)$/i);
+  const url = at ? `https://bsky.app/profile/${at[1]}/post/${at[2]}` : p.url;
+  return {url, credit: `${p.video ? "Video" : "Photo"} posted by ${p.credit}. Not independently verified.`};
 }
 
-async function findMedia(e) {
-  const out = {};
-  for (const t of placeTerms(e)) {
-    // Photos of the place itself (skyline, landmarks), never photos of an earlier, different event.
-    for (const qy of [`"${t}" skyline OR cityscape OR panorama OR aerial OR landscape`, `"${t}"`]) {
-      if (!out.image && (out.image = await commons(qy, "bitmap"))) out.image.caption = `File photo: ${t}`;
-    }
-    if (!out.video && (out.video = await commons(`"${t}"`, "video"))) out.video.credit = `File footage: ${t}. ${out.video.credit}`;
-    if (out.image && out.video) break;
-  }
-  return out;
-}
+/* Free photos and video from Wikimedia Commons: see media.js */
+const findMedia = e => window.WRMMedia.findMedia(e);
 
 function toast(msg) {
   let t = document.getElementById("pubtoast");

@@ -171,6 +171,8 @@ def _gdelt_topic(source: dict, topic: str, query: str, discovered_at: str) -> li
             "reliability_tier": "C",   # unknown publisher until we classify it
             "via_aggregator": True,
         })
+        if str(art.get("socialimage", "")).startswith("https://"):
+            lead["image"] = art["socialimage"]   # the article's own preview photo (og:image)
         leads.append(lead)
     return leads
 
@@ -221,6 +223,42 @@ def _item_link(el: ET.Element) -> str:
     return _child_text(el, "guid", "id")
 
 
+_IMG_EXT = re.compile(r"\.(jpe?g|png|webp|gif)(\?|$)", re.I)
+_IMG_TAG = re.compile(r"<img[^>]+src=[\"']([^\"']+)[\"']", re.I)
+
+
+def _item_image(item: ET.Element) -> str:
+    """Photo that the publisher attached to a feed item (media:content, media:thumbnail,
+    enclosure or an <img> in the description). Only a link: never copied or stored."""
+    best, best_w = "", -1
+    for el in item.iter():
+        tag = _local(el.tag)
+        url = el.attrib.get("url", "")
+        if tag in ("content", "thumbnail") and url:
+            kind = (el.attrib.get("medium", "") + " " + el.attrib.get("type", "")).lower()
+            if tag == "content" and kind.strip() and "image" not in kind:
+                continue
+            if tag == "content" and not kind.strip() and not _IMG_EXT.search(url):
+                continue
+        elif tag == "enclosure" and url and (el.attrib.get("type", "").lower().startswith("image")
+                                             or _IMG_EXT.search(url)):
+            pass
+        else:
+            continue
+        try:
+            w = int(el.attrib.get("width") or 0)
+        except ValueError:
+            w = 0
+        if url.startswith("https://") and w > best_w:
+            best, best_w = url, w
+    if not best:
+        m = _IMG_TAG.search(_child_text(item, "description", "summary", "content", "encoded"))
+        if m and m.group(1).startswith("https://"):
+            best = html.unescape(m.group(1))
+    # BBC sends 240px thumbnails; the same picture exists in a bigger size.
+    return re.sub(r"(ichef\.bbci\.co\.uk/(?:ace/standard|news))/\d{2,4}/", r"\1/976/", best)
+
+
 def parse_feed(raw: bytes, source: dict, discovered_at: str) -> list[dict]:
     root = ET.fromstring(raw)
     leads = []
@@ -235,6 +273,9 @@ def parse_feed(raw: bytes, source: dict, discovered_at: str) -> list[dict]:
         if too_old(published):
             continue
         lead = make_lead(source, title, link, published, discovered_at)
+        image = _item_image(item)
+        if image:
+            lead["image"] = image
         # Aggregators (Google News) name the real publisher in <source>. Use it, so we do
         # not count "Google News" as one source when it relays ten different outlets.
         src = _child(item, "source")
@@ -350,7 +391,28 @@ def _bsky_post_to_lead(source: dict, post: dict, discovered_at: str) -> dict | N
     lead["linked_url"] = external.get("uri", "")
     if external.get("title") and len(text) < 40:
         lead["title"] = short_title(f"{text} {external['title']}".strip())
+    lead["post_uri"] = post.get("uri", "")   # at://did/app.bsky.feed.post/rkey, for the official embed
+    lead.update(_bsky_media(post.get("embed") or {}))
     return lead
+
+
+def _bsky_media(embed: dict) -> dict:
+    """Photo or video in a Bluesky post (or the preview photo of the link it shares)."""
+    kind = embed.get("$type", "")
+    if kind.startswith("app.bsky.embed.recordWithMedia"):
+        return _bsky_media(embed.get("media") or {})
+    if kind.startswith("app.bsky.embed.images"):
+        imgs = embed.get("images") or []
+        if imgs:
+            return {"image": imgs[0].get("fullsize") or imgs[0].get("thumb", ""), "has_media": True,
+                    "image_alt": (imgs[0].get("alt") or "")[:200]}
+    if kind.startswith("app.bsky.embed.video"):
+        return {"image": embed.get("thumbnail", ""), "has_media": True, "has_video": True}
+    if kind.startswith("app.bsky.embed.external"):
+        thumb = (embed.get("external") or {}).get("thumb", "")
+        if thumb:
+            return {"image": thumb}
+    return {}
 
 
 def read_bluesky_accounts(source: dict, discovered_at: str) -> list[dict]:
@@ -404,6 +466,7 @@ def read_bluesky_search(source: dict, discovered_at: str) -> list[dict]:
 _TG_BLOCK = re.compile(r'<div class="tgme_widget_message [^"]*"[^>]*data-post="([^"]+)"(.*?)(?=<div class="tgme_widget_message [^"]*"[^>]*data-post=|\Z)', re.S)
 _TG_TEXT = re.compile(r'<div class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S)
 _TG_TIME = re.compile(r'<time[^>]*datetime="([^"]+)"')
+_TG_PHOTO = re.compile(r'class="tgme_widget_message_(?:photo_wrap|video_thumb)[^"]*"[^>]*background-image:url\([\'"]?(https://[^\'")]+)')
 
 
 def parse_telegram_page(page: str, source: dict, channel: str, discovered_at: str) -> list[dict]:
@@ -420,7 +483,11 @@ def parse_telegram_page(page: str, source: dict, channel: str, discovered_at: st
         lead = make_lead(source, text, f"https://t.me/{post_id}", when, discovered_at)
         lead["publisher"] = "telegram:" + channel
         lead["account"] = channel
-        lead["has_media"] = "tgme_widget_message_photo" in body or "<video" in body
+        lead["has_media"] = "tgme_widget_message_photo" in body or "<video" in body or "message_video" in body
+        lead["has_video"] = "<video" in body or "message_video" in body
+        p = _TG_PHOTO.search(body)
+        if p:
+            lead["image"] = html.unescape(p.group(1))
         leads.append(lead)
     return leads
 

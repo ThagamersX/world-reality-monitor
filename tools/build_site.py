@@ -87,7 +87,22 @@ def slim(event: dict, idx: int, now: datetime) -> dict:
         "loc": loc,
         "leads": leads[:25],
         "ai": slim_ai(event.get("ai")),
+        # Photo and video LINKS from the sources (never copied). See scanner/wrm_media.py.
+        "media": _https(event.get("media"), "image", "link"),
+        "videos": [v for v in (_https(v, "url") for v in event.get("videos") or []) if v][:4],
+        "scene_post": _https(event.get("scene_post"), "url"),
     }
+
+
+def _https(d: dict | None, *keys: str) -> dict | None:
+    """Keep a media entry only when its links are plain https web links."""
+    if not d or not all(str(d.get(k, "")).startswith("https://") for k in keys[:1]):
+        return None
+    out = {k: v for k, v in d.items() if v not in (None, "")}
+    for k in keys[1:]:
+        if not str(out.get(k, "")).startswith("https://"):
+            out.pop(k, None)
+    return out
 
 
 AI_FIELDS = ("checked_at", "model", "oordeel", "zekerheid", "samenvatting", "claims", "kopie_van_persbureau",
@@ -134,6 +149,7 @@ def main() -> int:
     if os.environ.get("WRM_LOCAL_SITE") == "1":
         # Dashboard for the founder's own PC (served on 127.0.0.1 only): everything, no password.
         data = {"scanned_at": report["scanned_at"], "mode": "local", "hidden": 0,
+                "categories": {k: v[0] for k, v in clarify.CATEGORIES.items()} | {"other": "Other"},
                 "sources": report["sources"], "events": slimmed}
         if dest.exists():
             shutil.rmtree(dest)
