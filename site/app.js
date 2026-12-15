@@ -7,29 +7,29 @@ const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : "#";
 const PW_KEY = "wrm_pw";
 const MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
-const COLORS = {mint:"#3ee6c4", blue:"#7cb8ff", amber:"#ffc24b", gray:"#9aa7b0", coral:"#ff5d4d"};
+const COLORS = {mint:"#3ee6c4", blue:"#7cb8ff", amber:"#ffc24b", gray:"#c3ccd3", coral:"#ff5d4d"};
 function klass(e) {
-  const s = e.status || "";
-  if (s.startsWith("BETWIST") || e.level === 3) return "coral";
-  if (s.startsWith("BEVESTIGD") || s.startsWith("OFFICI")) return "mint";
-  if (s.startsWith("MEERDERE")) return "blue";
-  if (s.startsWith("DEELS")) return "amber";
+  if (e.status === "disputed" || e.level === 3) return "coral";
+  if (e.status === "confirmed" || e.status === "official") return "mint";
+  if (e.status === "multiple") return "blue";
+  if (e.status === "partial") return "amber";
   return "gray";
 }
 const BADGE = {coral:"hot", mint:"ok", blue:"blu", amber:"amb", gray:""};
+const CAT_ICON = {war:"⚔️", politics:"🏛️", diplomacy:"🤝", economy:"📊", markets:"📈", energy:"⚡", disaster:"🌋",
+  accident:"🚨", crime:"🚔", humanitarian:"🆘", health:"🩺", climate:"🌍", science:"🔬", other:"•"};
 
 const fmtTime = iso => {
   if (!iso) return "";
   const d = new Date(iso);
-  if (isNaN(d)) return "";
-  return d.toLocaleString("nl-BE", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
+  return isNaN(d) ? "" : d.toLocaleString("en-GB", {day:"numeric", month:"short", hour:"2-digit", minute:"2-digit"});
 };
 const ago = iso => {
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
   if (!isFinite(m)) return "";
-  if (m < 60) return `${m} min geleden`;
-  if (m < 48 * 60) return `${Math.round(m / 60)} u geleden`;
-  return `${Math.round(m / 1440)} dagen geleden`;
+  if (m < 60) return `${Math.max(m, 0)} min ago`;
+  if (m < 48 * 60) return `${Math.round(m / 60)} h ago`;
+  return `${Math.round(m / 1440)} days ago`;
 };
 
 /* ---------- data loading + decryption ---------- */
@@ -47,7 +47,7 @@ async function load() {
   let r = await fetch("data.json" + bust);
   if (r.ok) return start(await r.json());
   r = await fetch("data.enc.json" + bust);
-  if (!r.ok) { $("#lock").hidden = false; $("#lockform").innerHTML = "<h2>Nog geen gegevens</h2><p class='small'>De eerste scan is nog niet klaar. Probeer het later opnieuw.</p>"; return; }
+  if (!r.ok) { $("#lock").hidden = false; $("#lockform").innerHTML = "<h2>No data yet</h2><p class='small'>The first scan has not finished. Please try again later.</p>"; return; }
   const env = await r.json();
   const saved = localStorage.getItem(PW_KEY);
   if (saved) {
@@ -67,114 +67,140 @@ async function load() {
   });
 }
 
-/* ---------- rendering ---------- */
-let DATA, map, filter = "all", query = "";
+/* ---------- state + filters ---------- */
+let DATA, map;
+const F = {cats: new Set(), status: "all", q: "", unclear: false};
+const STATUS_FILTERS = [
+  ["all", "All", () => true],
+  ["conf", "Confirmed / official", e => e.status === "confirmed" || e.status === "official"],
+  ["multi", "2+ sources", e => e.origins >= 2],
+  ["signal", "Early signals (1 source)", e => e.origins < 2 && e.status !== "official"],
+  ["sens", "Sensitive (level 3)", e => e.level === 3],
+  ["new", "New", e => e.is_new],
+];
 
+function baseList() { return DATA.events.filter(e => F.unclear || !e.unclear); }
+function matches(e, ignoreCats = false) {
+  if (!STATUS_FILTERS.find(x => x[0] === F.status)[2](e)) return false;
+  if (!ignoreCats && F.cats.size && !e.categories.some(c => F.cats.has(c))) return false;
+  if (F.q) {
+    const hay = [e.title, e.original_headline, e.status_label, e.loc?.label, ...(e.origin_names || []),
+      ...e.categories.map(c => DATA.categories[c]), ...e.leads.map(l => l.title)].join(" ").toLowerCase();
+    if (!hay.includes(F.q)) return false;
+  }
+  return true;
+}
+const visible = () => baseList().filter(e => matches(e));
+
+function rerender() { renderChips(); renderEvents(); updateMap(); }
+
+/* ---------- rendering ---------- */
 function start(data) {
   DATA = data;
   $("#app").hidden = false;
   const snap = $("#snap");
-  snap.textContent = `Laatste scan: ${fmtTime(data.scanned_at)} (${ago(data.scanned_at)})`;
+  snap.textContent = `Last scan: ${fmtTime(data.scanned_at)} (${ago(data.scanned_at)})`;
   if (Date.now() - new Date(data.scanned_at) > 3 * 3600e3) snap.classList.add("old");
   $("#modenote").textContent = data.mode === "public-safe"
-    ? `Openbare versie: alleen gebeurtenissen met een officiële bron of 2+ onafhankelijke bronnen, zonder gevoelige onderwerpen. ${data.hidden} meldingen zijn verborgen.`
-    : "";
-  renderFigs(); renderChips(); renderEvents(); renderSources(); initMap();
+    ? `Public version: only events with an official source or 2+ independent sources, without sensitive topics. ${data.hidden} reports are hidden.` : "";
+  const nUnclear = data.events.filter(e => e.unclear).length;
+  $("#unclearlbl").textContent = `Show unclear items (${nUnclear})`;
+  $("#showunclear").onchange = ev => { F.unclear = ev.target.checked; rerender(); };
+  $("#q").oninput = ev => { F.q = ev.target.value.trim().toLowerCase(); rerender(); };
+  renderFigs(); rerender(); renderSources(); initMap();
 }
 
 function renderFigs() {
-  const ev = DATA.events, src = DATA.sources;
+  const ev = baseList(), src = DATA.sources;
   const figs = [
-    [ev.length, "gebeurtenissen"],
-    [ev.filter(e => e.origins >= 2).length, "met 2+ bronnen"],
-    [ev.filter(e => /^(BEVESTIGD|OFFICI)/.test(e.status)).length, "officieel / bevestigd"],
-    [ev.filter(e => e.is_new).length, "nieuw sinds vorige scan"],
-    [`${src.filter(s => s.result === "ok").length}/${src.length}`, "bronnen werkten"],
+    [ev.length, "clear events"],
+    [ev.filter(e => e.origins >= 2).length, "with 2+ sources"],
+    [ev.filter(e => e.status === "confirmed" || e.status === "official").length, "official / confirmed"],
+    [ev.filter(e => e.is_new).length, "new since last scan"],
+    [`${src.filter(s => s.result === "ok").length}/${src.length}`, "sources working"],
   ];
   $("#figs").innerHTML = figs.map(([n, l]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join("");
 }
 
-const FILTERS = [
-  ["all", "Alles", () => true],
-  ["conf", "Bevestigd / officieel", e => /^(BEVESTIGD|OFFICI)/.test(e.status)],
-  ["multi", "2+ bronnen", e => e.origins >= 2],
-  ["signal", "Vroege signalen (1 bron)", e => e.origins < 2 && !/^OFFICI/.test(e.status)],
-  ["sens", "Gevoelig (niveau 3)", e => e.level === 3],
-  ["new", "🆕 Nieuw", e => e.is_new],
-];
 function renderChips() {
-  $("#chips").innerHTML = FILTERS.map(([k, l]) => `<button data-f="${k}" aria-pressed="${k === filter}">${esc(l)}</button>`).join("");
-  $("#chips").onclick = ev => {
+  // Topic chips with live counts (counts respect status/search, not the topic selection itself).
+  const pool = baseList().filter(e => matches(e, true));
+  const counts = {};
+  pool.forEach(e => e.categories.forEach(c => counts[c] = (counts[c] || 0) + 1));
+  const cats = Object.keys(DATA.categories).filter(c => counts[c] || F.cats.has(c));
+  $("#catchips").innerHTML = `<button data-c="" aria-pressed="${F.cats.size === 0}">All topics</button>` +
+    cats.map(c => `<button data-c="${esc(c)}" aria-pressed="${F.cats.has(c)}">${CAT_ICON[c] || ""} ${esc(DATA.categories[c])} <small>${counts[c] || 0}</small></button>`).join("");
+  $("#catchips").onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
-    filter = b.dataset.f; renderChips(); renderEvents(); updateMap();
+    const c = b.dataset.c;
+    if (!c) F.cats.clear(); else F.cats.has(c) ? F.cats.delete(c) : F.cats.add(c);
+    rerender();
   };
-  $("#q").oninput = ev => { query = ev.target.value.trim().toLowerCase(); renderEvents(); updateMap(); };
-}
-
-function visible() {
-  const f = FILTERS.find(x => x[0] === filter)[2];
-  return DATA.events.filter(e => f(e) && (!query ||
-    [e.headline, e.status, e.loc?.label, ...(e.origin_names || []), ...e.leads.map(l => l.title)].join(" ").toLowerCase().includes(query)));
+  $("#statchips").innerHTML = STATUS_FILTERS.map(([k, l]) => `<button data-s="${k}" aria-pressed="${k === F.status}">${esc(l)}</button>`).join("");
+  $("#statchips").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; F.status = b.dataset.s; rerender(); };
 }
 
 function card(e) {
   const k = klass(e);
-  const lead = e.lead_minutes != null && e.origins > 1 ? ` · ${e.lead_minutes} min vóór de rest` : "";
-  const warn = e.level === 3 ? `<span class="badge hot">Niveau 3: eerst goedkeuren${e.sensitive.length ? " (" + esc(e.sensitive.join(", ")) + ")" : ""}</span>` : "";
-  const disp = e.disputed.length ? `<span class="badge hot">Betwist: ${esc(e.disputed.join(", "))}</span>` : "";
-  const auto = e.auto_official ? `<span class="badge amb">Automatische meting, voorlopig</span>` : "";
+  const tags = e.categories.map(c => `<span class="tag">${CAT_ICON[c] || ""} ${esc(DATA.categories[c] || c)}</span>`).join("");
+  const warn = e.level === 3 ? `<span class="badge hot">Level 3: needs approval${e.sensitive.length ? " (" + esc(e.sensitive.join(", ")) + ")" : ""}</span>` : "";
+  const unclear = e.unclear ? `<span class="badge amb">Unclear</span>` : "";
   const leads = e.leads.map(l => `<li><time>${esc(fmtTime(l.published_date || l.first_seen_by_wrm))}</time>
       <div><a href="${esc(safeUrl(l.url))}" target="_blank" rel="noopener noreferrer">${esc(l.title)}</a>
-      <span class="src">${esc(l.publisher || l.source_name || "")} · niveau ${esc(l.reliability_tier || "?")}</span></div></li>`).join("");
+      <span class="src">${esc(l.publisher || l.source_name || "")} · tier ${esc(l.reliability_tier || "?")}</span></div></li>`).join("");
+  const orig = e.original_headline && e.original_headline !== e.title
+    ? `<p class="orig">Original headline: “${esc(e.original_headline)}”</p>` : "";
   return `<article class="ev" id="${esc(e.id)}">
-    <div class="row">${e.is_new ? "<span>🆕</span>" : ""}<span class="badge ${BADGE[k]}">${esc(e.status)}</span>${warn}${disp}${auto}</div>
-    <h3>${esc(e.headline)}</h3>
-    <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100 · ${esc(e.origins)} onafhankelijke bron${e.origins === 1 ? "" : "nen"}</span><span>${esc(ago(e.last_seen))}</span></div>
+    <div class="row">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}" title="${esc(e.status_explain)}">${esc(e.status_label)}</span>${warn}${unclear}</div>
+    <div class="tags">${tags}</div>
+    <h3>${esc(e.title)}</h3>
+    <div class="know"><b>What we know</b><p>${esc(e.summary)}</p><p class="small">${esc(e.status_explain)}</p>${orig}</div>
+    <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `📍 ${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, +e.score || 0))}%"></i></div></div>
-    <div class="row"><span>Eerst: <b style="color:var(--ink)">${esc(e.first_source || "?")}</b>${esc(lead)}</span>
-      ${e.loc ? `<span>📍 ${esc(e.loc.label || "")}${e.loc.exact ? "" : " (geschat)"}</span>` : ""}</div>
-    ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Toon op kaart →</button>` : ""}
-    <details><summary>${e.leads.length} bericht${e.leads.length === 1 ? "" : "en"} bekijken</summary><ul class="leads">${leads}</ul></details>
+    ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Show on map →</button>` : ""}
+    <details><summary>${e.leads.length} report${e.leads.length === 1 ? "" : "s"} with links</summary><ul class="leads">${leads}</ul></details>
   </article>`;
 }
 
 function renderEvents() {
   const list = visible();
-  $("#evs").innerHTML = list.map(card).join("");
+  $("#evs").innerHTML = list.slice(0, 300).map(card).join("");
+  $("#count").textContent = `${list.length} event${list.length === 1 ? "" : "s"}${list.length > 300 ? " (showing the strongest 300)" : ""}`;
   $("#none").hidden = list.length > 0;
   $("#evs").onclick = ev => {
     const b = ev.target.closest("[data-map]"); if (!b) return;
     const e = DATA.events.find(x => x.id === b.dataset.map);
-    if (e && map) { $("#kaart").scrollIntoView(); map.flyTo({center: pos(e), zoom: e.loc.exact ? 7 : 4.5, speed: 1.4}); openPopup(e); }
+    if (e && map) { $("#map-section").scrollIntoView(); map.flyTo({center: pos(e), zoom: e.loc.exact ? 7 : 4.5, speed: 1.4}); openPopup(e); }
   };
 }
 
 function renderSources() {
-  $("#srctable tbody").innerHTML = DATA.sources.map(s => `<tr><td>${esc(s.name)}</td>
-    <td class="${s.result === "ok" ? "good" : "bad"}">${esc(s.result)}</td><td class="num">${esc(s.count)}</td></tr>`).join("");
+  $("#srctable tbody").innerHTML = DATA.sources.map(s => {
+    const ok = s.result === "ok";
+    const txt = ok ? "ok" : /niet ingesteld/.test(s.result) ? "not configured" : /429|blokkeert/.test(s.result) ? "blocked (rate limit)" : "failed";
+    return `<tr><td>${esc(s.name)}</td><td class="${ok ? "good" : "bad"}" title="${esc(s.result)}">${esc(txt)}</td><td class="num">${esc(s.count)}</td></tr>`;
+  }).join("");
 }
 
 /* ---------- map ---------- */
-const positions = new Map();
+const positions = new Map(), stack = {};
 function pos(e) {
   if (positions.has(e.id)) return positions.get(e.id);
   let {lat, lon} = e.loc;
   if (!e.loc.exact) {
     // Spread guessed locations that share a point (e.g. one country) in a small spiral.
-    const keyPt = `${lat},${lon}`;
-    const n = (pos.count[keyPt] = (pos.count[keyPt] || 0) + 1) - 1;
+    const k = `${lat},${lon}`, n = (stack[k] = (stack[k] || 0) + 1) - 1;
     if (n > 0) { const a = n * 2.4, r = 0.35 * Math.sqrt(n); lat += r * Math.sin(a); lon += r * Math.cos(a); }
   }
   const p = [lon, lat];
   positions.set(e.id, p);
   return p;
 }
-pos.count = {};
 
 function geojson() {
   return {type: "FeatureCollection", features: visible().filter(e => e.loc).map(e => ({
     type: "Feature", geometry: {type: "Point", coordinates: pos(e)},
-    properties: {id: e.id, color: COLORS[klass(e)], r: 5 + (e.score || 0) / 12, exact: e.loc.exact ? 1 : 0, isnew: e.is_new ? 1 : 0},
+    properties: {id: e.id, color: COLORS[klass(e)], r: 5 + (e.score || 0) / 12, exact: e.loc.exact ? 1 : 0},
   }))};
 }
 function updateMap() { const s = map?.getSource("wrm-events"); if (s) s.setData(geojson()); }
@@ -183,26 +209,33 @@ let popup;
 function openPopup(e) {
   if (!map) return;
   popup?.remove();
-  const html = `<b>${esc(e.headline)}</b><span>${esc(e.status)}</span><span>Score ${esc(e.score)} · ${esc(e.origins)} bron(nen) · ${esc(ago(e.last_seen))}</span>
-    ${e.level === 3 ? "<span style='color:#ff9a8f'>Gevoelig: eerst goedkeuren</span>" : ""}<button data-card="${esc(e.id)}">Naar gebeurtenis →</button>`;
+  const html = `<b>${esc(e.title)}</b><span>${esc(e.status_label)} · score ${esc(e.score)} · ${esc(ago(e.last_seen))}</span>
+    <span>${e.categories.map(c => esc(DATA.categories[c] || c)).join(" · ")}</span>
+    ${e.level === 3 ? "<span style='color:#ff9a8f'>Sensitive: needs approval</span>" : ""}<button data-card="${esc(e.id)}">Open event →</button>`;
   popup = new maplibregl.Popup({offset: 12, maxWidth: "300px"}).setLngLat(pos(e)).setHTML(html).addTo(map);
   popup.getElement().addEventListener("click", ev => {
     const b = ev.target.closest("[data-card]"); if (!b) return;
-    if (filter !== "all" || query) { filter = "all"; query = ""; $("#q").value = ""; renderChips(); renderEvents(); updateMap(); }
-    const el = document.getElementById(b.dataset.card);
+    let el = document.getElementById(b.dataset.card);
+    if (!el) { F.cats.clear(); F.status = "all"; F.q = ""; $("#q").value = ""; rerender(); el = document.getElementById(b.dataset.card); }
     document.querySelectorAll(".ev.hl").forEach(x => x.classList.remove("hl"));
     el?.classList.add("hl"); el?.scrollIntoView({block: "center"});
   });
 }
 
 const FLY = [
-  ["Wereld", [10, 25], 1.4], ["Europa", [12, 50], 3.4], ["België", [4.47, 50.64], 7.2],
-  ["Midden-Oosten", [42, 30], 4], ["Oekraïne", [32, 48.6], 5], ["Azië", [105, 28], 2.8],
-  ["Amerika", [-85, 25], 2.4], ["Afrika", [20, 3], 2.8],
+  ["World", [10, 25], 1.4], ["Europe", [12, 50], 3.4], ["Belgium", [4.47, 50.64], 7.2],
+  ["Middle East", [42, 30], 4], ["Ukraine", [32, 48.6], 5], ["Asia", [105, 28], 2.8],
+  ["Americas", [-85, 25], 2.4], ["Africa", [20, 3], 2.8],
 ];
 
+// Our own colours on top of the dark base map, so the globe stands out from the page.
+const RECOLOR = {
+  background: {"background-color": "#16252e"},
+  water: {"fill-color": "#0c3a5e"},
+};
+
 function initMap() {
-  if (!window.maplibregl) { $("#map").innerHTML = "<p class='small' style='padding:20px'>Kaart kon niet laden.</p>"; return; }
+  if (!window.maplibregl) { $("#map").innerHTML = "<p class='small' style='padding:20px'>The map could not load.</p>"; return; }
   let globe = true;
   map = new maplibregl.Map({container: "map", style: MAP_STYLE, center: [10, 25], zoom: 1.4, maxZoom: 19, attributionControl: {compact: true}});
   map.addControl(new maplibregl.NavigationControl({visualizePitch: true}), "top-right");
@@ -214,37 +247,43 @@ function initMap() {
   $("#projbtn").onclick = () => {
     globe = !globe;
     map.setProjection({type: globe ? "globe" : "mercator"});
-    $("#projbtn").textContent = globe ? "Platte kaart" : "Wereldbol";
+    $("#map").classList.toggle("flat", !globe);
+    $("#projbtn").textContent = globe ? "Flat map" : "Globe";
   };
 
   map.on("style.load", () => {
     map.setProjection({type: "globe"});
-    try { map.setSky({"atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.8, 5, 0.3, 7, 0]}); } catch {}
-    const firstSymbol = map.getStyle().layers.find(l => l.type === "symbol")?.id;
-    const srcId = Object.keys(map.getStyle().sources).find(k => map.getStyle().sources[k].type === "vector");
+    for (const [id, paint] of Object.entries(RECOLOR)) {
+      if (map.getLayer(id)) for (const [p, v] of Object.entries(paint)) { try { map.setPaintProperty(id, p, v); } catch {} }
+    }
+    try { map.setSky({"sky-color": "#0a1630", "horizon-color": "#3ee6c4", "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 0.6, 8, 0]}); } catch {}
+    const style = map.getStyle();
+    const firstSymbol = style.layers.find(l => l.type === "symbol")?.id;
+    const srcId = style.sources.openmaptiles ? "openmaptiles" : Object.keys(style.sources).find(k => style.sources[k].type === "vector");
     if (srcId) {
       const notSea = ["!=", ["get", "maritime"], 1];
       const lvl = (...v) => ["all", ["in", ["get", "admin_level"], ["literal", v]], notSea];
-      // Provinces / states
+      map.addLayer({id: "wrm-adm2", type: "line", source: srcId, "source-layer": "boundary",
+        filter: lvl(2), paint: {"line-color": "#9fd8ff", "line-opacity": 0.55, "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 8, 1.6]}}, firstSymbol);
       map.addLayer({id: "wrm-adm4", type: "line", source: srcId, "source-layer": "boundary", minzoom: 3,
         filter: lvl(3, 4), paint: {"line-color": "#7cb8ff", "line-opacity": 0.45, "line-width": ["interpolate", ["linear"], ["zoom"], 3, 0.6, 10, 1.6], "line-dasharray": [3, 2]}}, firstSymbol);
-      // Districts / arrondissementen
       map.addLayer({id: "wrm-adm6", type: "line", source: srcId, "source-layer": "boundary", minzoom: 7,
         filter: lvl(5, 6), paint: {"line-color": "#7cb8ff", "line-opacity": 0.35, "line-width": 1, "line-dasharray": [2, 2]}}, firstSymbol);
       // Municipalities: cities, towns and villages (OSM admin_level 7-8, in the tiles from zoom 12)
       map.addLayer({id: "wrm-adm8", type: "line", source: srcId, "source-layer": "boundary", minzoom: 10,
-        filter: lvl(7, 8), paint: {"line-color": "#3ee6c4", "line-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.35, 13, 0.75], "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 16, 2.2]}}, firstSymbol);
-      // Sub-municipal (deelgemeenten, wijken; admin_level 9-10, from zoom 13)
+        filter: lvl(7, 8), paint: {"line-color": "#3ee6c4", "line-opacity": ["interpolate", ["linear"], ["zoom"], 10, 0.35, 13, 0.8], "line-width": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 16, 2.2]}}, firstSymbol);
+      // Sub-municipal (boroughs, former municipalities; admin_level 9-10, from zoom 13)
       map.addLayer({id: "wrm-adm10", type: "line", source: srcId, "source-layer": "boundary", minzoom: 12,
         filter: lvl(9, 10), paint: {"line-color": "#ffc24b", "line-opacity": 0.55, "line-width": 1, "line-dasharray": [1.5, 1.5]}}, firstSymbol);
     }
     map.addSource("wrm-events", {type: "geojson", data: geojson()});
     map.addLayer({id: "wrm-glow", type: "circle", source: "wrm-events", paint: {
-      "circle-radius": ["*", ["get", "r"], 2.4], "circle-color": ["get", "color"], "circle-opacity": 0.16, "circle-blur": 0.8}});
+      "circle-radius": ["*", ["get", "r"], 2.4], "circle-color": ["get", "color"], "circle-opacity": 0.18, "circle-blur": 0.8}});
     map.addLayer({id: "wrm-dot", type: "circle", source: "wrm-events", paint: {
       "circle-radius": ["get", "r"], "circle-color": ["get", "color"],
-      "circle-opacity": ["case", ["==", ["get", "exact"], 1], 0.9, 0.18],
-      "circle-stroke-color": ["get", "color"], "circle-stroke-width": ["case", ["==", ["get", "exact"], 1], 1, 2]}});
+      "circle-opacity": ["case", ["==", ["get", "exact"], 1], 0.95, 0.2],
+      "circle-stroke-color": ["case", ["==", ["get", "exact"], 1], "#ffffff", ["get", "color"]],
+      "circle-stroke-width": ["case", ["==", ["get", "exact"], 1], 1, 2]}});
     map.on("click", "wrm-dot", ev => {
       const e = DATA.events.find(x => x.id === ev.features[0].properties.id);
       if (e) openPopup(e);
@@ -254,5 +293,5 @@ function initMap() {
   });
 }
 
-load().catch(err => { console.error(err); $("#lock").hidden = false; $("#lockform").innerHTML = "<h2>Er ging iets mis</h2><p class='small'>Herlaad de pagina.</p>"; });
+load().catch(err => { console.error(err); $("#lock").hidden = false; $("#lockform").innerHTML = "<h2>Something went wrong</h2><p class='small'>Please reload the page.</p>"; });
 })();
