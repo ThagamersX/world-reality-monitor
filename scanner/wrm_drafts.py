@@ -64,29 +64,29 @@ def article_draft(event: dict) -> str:
         f"{event['independent_origins']} onafhankelijke bron(nen) · {LEVEL_NL[event['publication_level']]}",
         "> Dit concept is automatisch samengesteld uit koppen. Lees de originele bronnen, vul aan, en keur goed vóór publicatie.",
         "",
-        "## Kern (één zin, in eigen woorden herschrijven)",
+        "## Core (one sentence, rewrite in your own words)",
         "",
         f"{event['headline']}.",
         "",
-        "## Wat bevestigd is",
+        "## What is confirmed",
         "",
     ]
     if official:
-        lines += [f"- Volgens {l.get('publisher')}: {l['title']}" for l in official]
+        lines += [f"- According to {l.get('publisher')}: {l['title']}" for l in official]
     if newsroom:
-        lines += [f"- {l.get('publisher')} meldt: {l['title']}" for l in newsroom]
+        lines += [f"- {l.get('publisher')} reports: {l['title']}" for l in newsroom]
     if not official and not newsroom:
-        lines += ["- Nog niets. Er is geen officiële bron of gevestigde redactie die dit meldt."]
-    lines += ["", "## Wat nog NIET bevestigd is", ""]
+        lines += ["- Nothing yet. No official source or established newsroom reports this."]
+    lines += ["", "## What is NOT yet confirmed", ""]
     if weak:
-        lines += [f"- Claim van {l.get('publisher')} (niet geverifieerd): {l['title']}" for l in weak]
+        lines += [f"- Claim by {l.get('publisher')} (unverified): {l['title']}" for l in weak]
     else:
-        lines += ["- Aantallen slachtoffers, oorzaak en verantwoordelijken: controleer dit apart."]
+        lines += ["- Casualty numbers, cause and responsibility: check separately."]
     if event["disputed_words"]:
         lines += [f"- LET OP: bronnen spreken elkaar mogelijk tegen (woorden: {', '.join(event['disputed_words'])})."]
     if event.get("official_data_is_automatic"):
         lines += ["- LET OP: de officiële data is automatisch en nog niet door experts nagekeken."]
-    lines += ["", "## Bronnen", ""] + [_src_line(l) for l in srcs]
+    lines += ["", "## Sources", ""] + [_src_line(l) for l in srcs]
     lines += [
         "",
         "## Controlelijst",
@@ -104,21 +104,21 @@ def article_draft(event: dict) -> str:
 
 def video_script(event: dict) -> str:
     srcs = _one_per_origin(event, 3)
-    names = ", ".join(l.get("publisher") or "" for l in srcs if l.get("reliability_tier") in ("A", "B")) or "nog geen grote bron"
+    names = ", ".join(l.get("publisher") or "" for l in srcs if l.get("reliability_tier") in ("A", "B")) or "no major source yet"
     confirmed = event["verification_status"].startswith(("BEVESTIGD", "MEERDERE"))
-    caveat = ("Meerdere onafhankelijke bronnen bevestigen dit." if confirmed
-              else "Dit is nog NIET bevestigd. We volgen het op.")
+    caveat = ("Several independent sources confirm this." if confirmed
+              else "This is NOT confirmed yet. We are following it.")
     return "\n".join([
         f"# VIDEOSCRIPT (30 à 45 sec, TikTok / YouTube Shorts): {event['headline']}",
         "",
         f"> {LEVEL_NL[event['publication_level']]}. Status: {event['verification_status']}.",
         "",
-        "| Tijd | Beeld (suggestie) | Tekst voice-over |",
+        "| Time | Visual (suggestion) | Voice-over |",
         "|---|---|---|",
-        f"| 0-3 s | Kaart van de regio + titel in beeld | \"{event['headline']}\" |",
-        f"| 3-15 s | Kop van de bron in beeld | \"Dit melden {names}.\" |",
-        f"| 15-30 s | Tijdlijn met tijdstip ({event['first_seen']} UTC) | \"{caveat}\" |",
-        "| 30-40 s | WRM-logo | \"Volg World Reality Monitor voor geverifieerde updates.\" |",
+        f"| 0-3 s | Map of the region + title on screen | \"{event['headline']}\" |",
+        f"| 3-15 s | Source headline on screen | \"Reported by {names}.\" |",
+        f"| 15-30 s | Timeline with time ({event['first_seen']} UTC) | \"{caveat}\" |",
+        "| 30-40 s | WRM logo | \"Follow World Reality Monitor for verified updates.\" |",
         "",
         "Regels: geen beelden van slachtoffers, geen niet-geverifieerde video's, bronnen in de beschrijving zetten.",
         "",

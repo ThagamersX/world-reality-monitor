@@ -28,7 +28,7 @@ r = wrm_ai.run_ai(events, state, datetime(2026, 12, 15, tzinfo=timezone.utc), en
 assert "gratis met test-model" in r["result"], r
 assert events[0]["ai"]["oordeel"] == "bevestigd" and events[0]["ai"]["article"]["titel"]
 assert seen[0]["model"] == "test-model" and seen[0]["stream"] is False and seen[0]["format"]["type"] == "object"
-assert "Je kunt NIET zoeken" in seen[0]["messages"][0]["content"]
+assert "You can NOT search" in seen[0]["messages"][0]["content"]
 print("OK local Ollama mode:", r["result"])
 
 # Ollama not running -> scan continues, friendly message
