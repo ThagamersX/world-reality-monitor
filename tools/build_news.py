@@ -205,8 +205,31 @@ def brand_html(name: str) -> str:
     return f"{e(head)} <span>{e(last)}</span>" if head else e(name)
 
 
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+
+
+def masthead(cfg: dict, root: str, cur: str | None, big: bool) -> str:
+    """Newspaper masthead: dateline, name, slogan and a row of sections (one per category)."""
+    now = datetime.now(timezone.utc)
+    date = f"{DAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}"
+    secs = [("Top stories", root, cur is None and big)] + [
+        (c, f"{root}category/{slugify(c)}/", c == cur) for c in cfg.get("_cats", [])]
+    secs.append(("How we work", f"{root}about/", False))
+    links = "".join(f'<a href="{h}"{" aria-current=page" if on else ""}>{e(t)}</a>' for t, h, on in secs)
+    name = (f'<a class="mname" href="{root}"><img src="{root}logo.svg" alt="" width="56" height="56">'
+            f'<span>{brand_html(cfg["name"])}</span></a>')
+    if not big:
+        return f"""<header class="mast compact"><div class="wrap mrow">{name}<nav class="secs" aria-label="Sections">{links}</nav></div></header>"""
+    return f"""<header class="mast"><div class="wrap">
+  <div class="dateline"><span>{date}</span><span class="upd">Updated {now:%H:%M} UTC</span><span class="hide-s">Every story checked by a person</span></div>
+  {name}
+  <p class="motto">{e(cfg['headline'])}</p>
+  <nav class="secs" aria-label="Sections">{links}</nav>
+</div></header>"""
+
+
 def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, og_type: str = "website",
-         image: str = "", extra_head: str = "") -> str:
+         image: str = "", extra_head: str = "", cur: str | None = None, big: bool = False) -> str:
     full_title = title if title == cfg["name"] else f"{title} · {cfg['name']}"
     url = cfg["base_url"] + path
     image = image or cfg["base_url"] + "share.png"
@@ -237,10 +260,7 @@ def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, o
 {extra_head}{ads}
 </head>
 <body>
-<nav><div class="wrap">
-  <a class="brand" href="{root}">{brand_html(cfg['name'])}</a>
-  <div class="links"><a href="{root}">News</a><a href="{root}about/">How we work</a></div>
-</div></nav>
+{masthead(cfg, root, cur, big)}
 {body}
 <footer class="wrap">
   <div class="fgrid">
@@ -260,40 +280,66 @@ def thumb(a: dict, root: str) -> str:
     return (f'<div class="thumb gen" style="--c:{cat_color(a["cat"])}"><span>{e(a["place"] or a["cat"])}</span></div>')
 
 
-def meta_line(a: dict) -> str:
-    return (f'<div class="meta"><span class="tag" style="--c:{cat_color(a["cat"])}">{e(a["cat"])}</span>'
-            f'<time datetime="{a["date"].isoformat()}">{nl_date(a["date"])}</time>'
-            f'<span>{a["minutes"]} min read</span></div>')
-
-
-def card(a: dict, root: str, big: bool = False) -> str:
+def card(a: dict, root: str, big: bool = False, img: bool = True, text: bool = True) -> str:
+    h = "h2" if big else "h3"
     return f"""<a class="card{' big' if big else ''}" href="{root}{a['slug']}/">
-  {thumb(a, root)}
-  <div class="cbody">{meta_line(a)}<h{'2' if big else '3'}>{e(a['title'])}</h{'2' if big else '3'}><p>{e(a['summary'])}</p></div>
+  {thumb(a, root) if img else ''}
+  <div class="cbody">{kicker(a)}<{h}>{e(a['title'])}</{h}>{f'<p>{e(a["summary"])}</p>' if text else ''}{byline_short(a)}</div>
 </a>"""
 
 
+def kicker(a: dict) -> str:
+    place = f' · {e(a["place"])}' if a["place"] else ""
+    return f'<span class="kicker" style="--c:{cat_color(a["cat"])}">{e(a["cat"])}{place}</span>'
+
+
+def byline_short(a: dict) -> str:
+    return (f'<span class="meta"><span class="ok">✓ Checked</span><time datetime="{a["date"].isoformat()}">'
+            f'{nl_date(a["date"])}</time><span>{a["minutes"]} min read</span></span>')
+
+
+def latest(arts: list[dict], root: str) -> str:
+    items = "".join(f'<li><a href="{root}{a["slug"]}/">{e(a["title"])}</a><time datetime="{a["date"].isoformat()}">'
+                    f'{nl_date(a["date"], True)}</time></li>' for a in arts[:6])
+    return f'<aside class="latest"><h2>Latest</h2><ol>{items}</ol></aside>'
+
+
+def section(title: str, href: str, arts: list[dict], root: str) -> str:
+    return (f'<section class="sect"><h2 class="shead"><a href="{href}">{e(title)} <span>→</span></a></h2>'
+            f'<div class="cols">{"".join(card(a, root) for a in arts)}</div></section>')
+
+
 def render_index(cfg: dict, arts: list[dict], cats: list[str], cur: str | None, root: str) -> str:
-    chips = "".join(
-        f'<a class="chip"{" aria-current=page" if c == cur else ""} href="{root}{"category/" + slugify(c) + "/" if c else ""}">{e(c or "All")}</a>'
-        for c in [""] + cats) if len(cats) > 1 else ""
     if not arts:
         main = """<div class="empty"><h2>The first stories are coming soon</h2>
 <p>Only reports that a person has checked appear here. Check back soon.</p></div>"""
     else:
-        lead = card(arts[0], root, big=True) if cur is None else ""
-        rest = arts[1:] if cur is None else arts
-        main = lead + (f'<div class="grid">{"".join(card(a, root) for a in rest)}</div>' if rest else "")
+        # Front page like a newspaper: lead story, two more, the latest headlines, then one section per topic.
+        side = arts[1:3]
+        side_html = "".join(card(a, root, img=(i == 0), text=(i == 0)) for i, a in enumerate(side))
+        main = f"""<div class="front{' solo' if not side else ''}">
+  <div class="lead">{card(arts[0], root, big=True)}</div>
+  {f'<div class="second">{side_html}</div>' if side else ''}
+  {latest(arts, root)}
+</div>"""
+        rest = arts[3:]
+        if cur is None:
+            groups: dict[str, list[dict]] = {}
+            for a in rest:
+                groups.setdefault(a["cat"], []).append(a)
+            # A topic gets its own section from two stories on; single stories share "More news".
+            singles = [a for g in groups.values() if len(g) < 2 for a in g]
+            main += "".join(section(c, f"{root}category/{slugify(c)}/", g[:4], root) for c, g in groups.items() if len(g) >= 2)
+            if singles:
+                main += (f'<section class="sect"><h2 class="shead">More news</h2>'
+                         f'<div class="cols">{"".join(card(a, root) for a in singles[:8])}</div></section>')
+        elif rest:
+            main += f'<section class="sect"><div class="cols">{"".join(card(a, root) for a in rest)}</div></section>'
     title = cfg["name"] if cur is None else f"{cur}"
-    hero = f"""<header class="hero wrap">
-  <span class="pill">Verified news</span>
-  <h1>{e(cfg['headline'] if cur is None else cur)}</h1>
-  <p>{e(cfg['tagline'])}</p>
-  {f'<div class="chips">{chips}</div>' if chips else ''}
-</header>"""
+    hero = "" if cur is None else f"""<header class="wrap sechero"><span class="kicker" style="--c:{cat_color(cur)}">Section</span><h1>{e(cur)}</h1></header>"""
     body = f'{hero}<main class="wrap">{main}</main>'
     path = "" if cur is None else f"category/{slugify(cur)}/"
-    return page(cfg, root=root, title=title, desc=cfg["tagline"], path=path, body=body)
+    return page(cfg, root=root, title=title, desc=cfg["tagline"], path=path, body=body, cur=cur, big=cur is None)
 
 
 def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
@@ -335,8 +381,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
              f'<a href="https://bsky.app/intent/compose?text={e(_q(a["title"] + " " + url))}" target="_blank" rel="noopener">Bluesky</a></div>')
     body = f"""<main class="wrap">
 <article class="story">
-  <a class="back" href="{root}">← All news</a>
-  {meta_line(a)}
+  {kicker(a)}
   <h1>{e(a['title'])}</h1>
   <p class="dek">{e(a['summary'])}</p>
   <div class="byline"><span class="check">✓</span> Checked and approved by our editors{f' · {e(a["place"])}' if a['place'] else ''} · {nl_date(a['date'], True)}</div>
@@ -350,7 +395,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
 {more}
 </main>"""
     return page(cfg, root=root, title=a["title"], desc=a["summary"], path=f"{a['slug']}/", body=body,
-                og_type="article", image=a["image"], extra_head=extra)
+                og_type="article", image=a["image"], extra_head=extra, cur=a["cat"])
 
 
 def _q(s: str) -> str:
@@ -405,6 +450,7 @@ def main() -> int:
         arts.append(a)
     arts.sort(key=lambda a: a["date"], reverse=True)
     cats = sorted({a["cat"] for a in arts})
+    cfg["_cats"] = cats
 
     if dest.exists():
         shutil.rmtree(dest)

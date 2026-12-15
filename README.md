@@ -3,7 +3,7 @@
 Een nieuwsscanner die **elke 10 minuten vanzelf draait** op GitHub (gratis) en een dashboard met een interactieve wereldkaart bijwerkt.
 
 - **Scanner** (`scanner/`): WRM 0.3. Leest 17 gratis bronnen, groepeert koppen tot gebeurtenissen en geeft elke gebeurtenis een score voor het aantal onafhankelijke bronnen. Publiceert nooit iets.
-- **Dashboard** (`site/`): donkere kaart (wereldbol of plat) waarop je kunt inzoomen tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen; vanaf zoom 13 ook deelgemeenten en wijken.
+- **Dashboard** (`site/`): één scherm als een controlekamer: links de lijst met gebeurtenissen (pijltjes ↑ ↓ om te bladeren, `/` om te zoeken), in het midden de wereldbol, rechts alle details met de knop Publish. Bovenaan een LIVE-balk met het nieuwste nieuws. Op een gsm wissel je onderaan tussen Lijst en Kaart. Donkere kaart (wereldbol of plat) waarop je kunt inzoomen tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen; vanaf zoom 13 ook deelgemeenten en wijken.
 - **Automatisch** (`.github/workflows/scan.yml`): elke 10 minuten scannen, dashboard bouwen en online zetten via GitHub Pages.
 
 ## Openbare nieuwssite

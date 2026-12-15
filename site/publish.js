@@ -19,14 +19,14 @@ let DATA = null;
 document.addEventListener("wrm:data", ev => {
   DATA = ev.detail;
   if (DATA.mode === "public-safe") return;  // only the private dashboard may publish
-  const evs = document.getElementById("evs");
+  const evs = document.getElementById("detail");
   new MutationObserver(addButtons).observe(evs, {childList: true});
   addButtons();
   evs.addEventListener("click", onClick);
 });
 
 function addButtons() {
-  for (const card of document.querySelectorAll("#evs article.ev:not([data-pub])")) {
+  for (const card of document.querySelectorAll("#detail article.ev:not([data-pub])")) {
     card.dataset.pub = "1";
     const e = DATA.events.find(x => x.id === card.id);
     if (!e) continue;
@@ -34,7 +34,7 @@ function addButtons() {
     b.className = "pub";
     b.dataset.pub = e.id;
     b.textContent = e.level === 3 ? "⚠️ Sensitive: publish anyway…" : "✅ Publish to news site…";
-    card.appendChild(b);
+    card.insertBefore(b, card.querySelector(".go, details"));
   }
 }
 

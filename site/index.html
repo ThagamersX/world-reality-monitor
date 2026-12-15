@@ -10,10 +10,14 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav><div class="wrap">
+<nav class="top">
   <div class="brand">Globe Watch <span>Now</span></div>
-  <div class="links"><a href="#map-section">Map</a><a href="#events">Events</a><a href="#sources">Sources</a><a href="news/" target="_blank" rel="noopener">News site ↗</a></div>
-</div></nav>
+  <span class="snap" id="snap">Loading…</span>
+  <label class="search" id="searchbox" hidden><span aria-hidden="true">⌕</span>
+    <input id="q" type="search" placeholder="Search events, places, sources…" autocomplete="off"><kbd>/</kbd></label>
+  <div class="figs" id="figs"></div>
+  <div class="links"><button type="button" id="srcbtn" class="link" hidden>Sources</button><a href="news/" target="_blank" rel="noopener">News site ↗</a></div>
+</nav>
 
 <div id="lock" class="lock" hidden>
   <form id="lockform" class="lockcard">
@@ -26,63 +30,69 @@
   </form>
 </div>
 
-<main id="app" hidden>
-<header class="hero wrap">
-  <span class="snap" id="snap">Loading…</span>
-  <h1>What is happening in the world right now?</h1>
-  <p>Automatic scan of news sites, official measurements and social media. Each event gets a score for how many <b>independent</b> sources report it. That is not a truth score: nothing here has been checked by an editor yet.</p>
-  <p id="modenote" class="small"></p>
-</header>
+<div id="ticker" class="ticker" hidden></div>
 
-<section id="map-section" class="wrap mapsec">
-  <div class="mapbox">
+<main id="app" class="cc" hidden>
+  <aside class="feed" aria-label="Events">
+    <div class="fhead">
+      <div class="chips" id="catchips"></div>
+      <details class="more-f"><summary>Status filters</summary>
+        <div class="chips" id="statchips"></div>
+        <label class="toggle"><input type="checkbox" id="showunclear"> <span id="unclearlbl">Show unclear items</span></label>
+      </details>
+      <p class="count"><span id="count"></span> <span class="small">· ↑ ↓ to browse</span></p>
+    </div>
+    <div class="rows" id="rows" role="listbox" aria-label="Events, strongest first"></div>
+    <p id="none" class="small pad" hidden>No events match these filters.</p>
+  </aside>
+
+  <section id="map-section" class="mapw" aria-label="World map">
     <div id="map"></div>
+    <div class="gbar">
+      <div class="fly" id="fly"></div>
+      <button id="projbtn" class="ghost">Flat map</button>
+    </div>
     <div class="legend">
-      <span><i style="background:var(--mint)"></i>Confirmed / official</span>
-      <span><i style="background:var(--blue)"></i>Multiple sources</span>
-      <span><i style="background:var(--amber)"></i>Partly corroborated</span>
+      <span><i style="background:var(--mint)"></i>Official</span>
+      <span><i style="background:var(--blue)"></i>2+ sources</span>
+      <span><i style="background:var(--amber)"></i>Partly</span>
       <span><i style="background:#c3ccd3"></i>1 source</span>
       <span><i style="background:var(--coral)"></i>Disputed / sensitive</span>
+      <span class="ring">○ estimated place</span>
     </div>
-  </div>
-  <div class="gbar">
-    <div class="fly" id="fly"></div>
-    <button id="projbtn" class="ghost">Flat map</button>
-  </div>
-  <p class="cap">Zoom in down to street level. From zoom 11 you see the borders of municipalities, cities and towns. A ring = location estimated from the headline (country or city); a solid dot = measured location. The map shows the same filters as the list below.</p>
-  <div class="figs" id="figs"></div>
-</section>
+  </section>
 
-<section id="events" class="wrap">
-  <h2>Events</h2>
-  <p class="lede">Strongest first. NEW = not seen in the previous scan. Level 3 = sensitive: always needs human approval before anything is published.</p>
-  <div class="filters">
-    <div class="frow"><span class="flabel">Topic</span><div class="chips" id="catchips"></div></div>
-    <div class="frow"><span class="flabel">Status</span><div class="chips" id="statchips"></div></div>
-    <div class="frow"><span class="flabel">Search</span>
-      <input id="q" type="search" placeholder="Headlines, countries, sources…">
-      <label class="toggle"><input type="checkbox" id="showunclear"> <span id="unclearlbl">Show unclear items</span></label>
+  <aside class="det" id="det" aria-label="Event details">
+    <button type="button" class="close" id="detclose" aria-label="Close details">✕</button>
+    <div id="detail">
+      <div class="intro">
+        <h1>What is happening in the world right now?</h1>
+        <p>Automatic scan of news sites, official measurements and social media. Each event gets a score for how many <b>independent</b> sources report it. That is not a truth score: nothing here has been checked by an editor yet.</p>
+        <p class="small">Pick an event in the list or on the map.</p>
+      </div>
     </div>
-  </div>
-  <p id="count" class="small"></p>
-  <div class="evs" id="evs"></div>
-  <p id="none" class="small" hidden>No events match these filters.</p>
-</section>
-
-<section id="sources" class="wrap">
-  <h2>Sources in the latest scan</h2>
-  <p class="lede">Which sources worked, and how many reports each one gave.</p>
-  <div class="paper"><table id="srctable"><thead><tr><th>Source</th><th>Result</th><th class="num">Reports</th></tr></thead><tbody></tbody></table></div>
-</section>
-
-<footer class="wrap small">
-  Globe Watch Now, internal review dashboard. Nothing on this page is verified news.
-  Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
-  <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> ·
-  <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data from OpenStreetMap</a>.
-  Country list: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
-</footer>
+    <p id="modenote" class="small pad"></p>
+  </aside>
 </main>
+
+<nav class="tabs" id="tabs" hidden>
+  <button type="button" data-tab="list" aria-pressed="true">☰ List</button>
+  <button type="button" data-tab="map" aria-pressed="false">🌍 Map</button>
+</nav>
+
+<dialog id="sources" class="paper">
+  <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+  <h2>Sources in the latest scan</h2>
+  <p class="small">Which sources worked, and how many reports each one gave.</p>
+  <table id="srctable"><thead><tr><th>Source</th><th>Result</th><th class="num">Reports</th></tr></thead><tbody></tbody></table>
+  <p class="small credits">
+    Globe Watch Now, internal review dashboard. Nothing on this page is verified news.
+    Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> ·
+    <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> ·
+    <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Data from OpenStreetMap</a>.
+    Country list: <a href="https://github.com/mledoze/countries" target="_blank" rel="noopener">mledoze/countries</a> (ODbL).
+  </p>
+</dialog>
 
 <script src="vendor/maplibre-gl.js"></script>
 <script src="media.js"></script>
