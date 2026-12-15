@@ -51,16 +51,27 @@ image:
 image_credit:
 video:
 ---
-The text goes here. An empty line starts a new paragraph.
+The text goes here, in your own words. An empty line starts a new paragraph.
 
 ## Subheading
 
 - a bullet point
-- [a link to the source](https://www.example.com)
+
+## How we verified
+
+- Primary sources: [Ministry of ...](https://www.example.com)
+- Checked against: [Newsroom](https://www.example.com)
 ```
+
+Het laatste stuk **How we verified** (of **Sources**) staat op de site ingeklapt onderaan het artikel. Zo leest het artikel als ons eigen verhaal, en kan wie wil toch nagaan waarop het steunt.
 
 ## Controle vóór je publiceert
 
-- Minstens twee bronnen die elkaar niet kopiëren, of één officiële bron.
-- Feiten en claims apart: wat één partij zegt, schrijf je als *"volgens …"*.
+- **Eigen woorden.** Geen zinnen of koppen van andere sites overnemen. Schrijf niet *"volgens Reuters"*, maar wie het echt zegt: *"de politie zegt …"*, *"het ministerie meldt …"*.
+- Minstens twee bronnen die elkaar niet kopiëren, of één officiële bron (cijfers, verklaringen, gerechtsstukken, beelden die je kan plaatsen en dateren).
+- Feiten en claims apart: wat één partij zegt, schrijf je als *"X zegt …"*.
+- **Vroege berichten** die nog niet bevestigd zijn, noem je zo: *"early reports, not confirmed"*.
+- **Daders:** geen afkomst, overtuiging of motief van een dader of verdachte vermelden zolang politie, parket of rechter dat niet bevestigd hebben, ook al zeggen andere media het wel.
+- **Cijfers die niet kloppen:** zegt een overheid bv. dat iedereen teruggestuurd is, maar tonen beelden of hulporganisaties iets anders? Zet beide naast elkaar onder *"Where the accounts differ"* en zeg dat ze niet overeenkomen.
+- Dezelfde strengheid voor elke overheid, partij, redactie en account.
 - Geen namen of beelden van slachtoffers, geen militaire posities.

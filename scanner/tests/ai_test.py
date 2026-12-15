@@ -13,9 +13,11 @@ REPORT = {"samenvatting": "Een aardbeving met kracht 6,3 trof Hualien.", "oordee
                      {"claim": "Gebouwen beschadigd", "status": "onbevestigd", "bronnen": []}],
           "bronnen": [{"naam": "USGS", "url": "https://usgs/1", "soort": "officieel"}],
           "kopie_van_persbureau": False, "gevoelig": False, "gevoelig_reden": "", "aanbevolen_niveau": 2,
-          "nog_te_controleren": ["Aantal gewonden"], "waarschuwingen": []}
+          "nog_te_controleren": ["Aantal gewonden"], "waarschuwingen": [],
+          "tegenstrijdigheden": [{"claim": "Iedereen is geëvacueerd", "door": "Gemeente", "ander_bewijs": "Beelden tonen bewoners",
+                                  "bronnen": []}]}
 ARTICLE = {"titel": "Zware aardbeving in Taiwan", "intro": "Kern.", "artikel": "Tekst volgens USGS.",
-           "nog_niet_bekend": ["Gewonden"], "videoscript": [{"tijd": "0-3 s", "beeld": "Kaart", "tekst": "Aardbeving"}],
+           "tegenstrijdig": ["Gemeente zegt dat iedereen weg is, beelden tonen bewoners."], "nog_niet_bekend": ["Gewonden"], "videoscript": [{"tijd": "0-3 s", "beeld": "Kaart", "tekst": "Aardbeving"}],
            "youtube_titel": "T", "youtube_beschrijving": "B", "tiktok_tekst": "X", "hashtags": ["#taiwan"]}
 
 class FakeMessages:
@@ -91,6 +93,13 @@ for e in events: e.setdefault("is_new", True); e["origins"] = {"p": {"name": "P"
 files = wrm_drafts.write_drafts(events, d, "x")
 txt = (d / "AI_taiwan-quake.md").read_text()
 assert "AI-CONCEPT" in txt and "VIDEOSCRIPT" in txt and "AI-verificatie" in txt
+assert "niet overeenkomen" in txt and "Klopt niet met ander bewijs" in txt
+# Prompts carry the neutral editorial rules (perpetrator, conflicts, own words)
+for c in fake.beta.messages.calls:
+    assert "officially confirmed" in c["system"] and "does not match other evidence" in c["system"]
+assert any("our own words" in c["system"] for c in fake.beta.messages.calls)
+for schema in (wrm_ai.VERIFY_TOOL["input_schema"], wrm_ai.WRITE_SCHEMA):
+    assert sorted(schema["required"]) == sorted(schema["properties"]), "strict schema: all fields required"
 q = wrm_drafts.review_queue(events, [], "now")
 assert "AI-oordeel" in q
 print("OK drafts + review queue")

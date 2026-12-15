@@ -150,6 +150,9 @@ def ai_report_md(ai: dict) -> list[str]:
     if ai.get("gevoelig"):
         lines += [f"- GEVOELIG: {ai.get('gevoelig_reden', '')}"]
     lines += [f"- Waarschuwing: {w}" for w in ai.get("waarschuwingen", [])]
+    if ai.get("tegenstrijdigheden"):
+        lines += ["", "**Klopt niet met ander bewijs (beide kanten tonen):**", ""] + [
+            f"- {t.get('door')} zegt: {t.get('claim')} · Maar: {t.get('ander_bewijs')}" for t in ai["tegenstrijdigheden"]]
     if ai.get("nog_te_controleren"):
         lines += ["", "**Nog te controleren:**", ""] + [f"- [ ] {x}" for x in ai["nog_te_controleren"]]
     if ai.get("bronnen"):
@@ -170,6 +173,8 @@ def ai_article_md(event: dict) -> str:
         "",
         art.get("artikel", ""),
         "",
+    ] + (["### Waar de lezingen niet overeenkomen", ""] + [f"- {x}" for x in art["tegenstrijdig"]] + [""]
+         if art.get("tegenstrijdig") else []) + [
         "### Nog niet bekend",
         "",
     ] + [f"- {x}" for x in art.get("nog_niet_bekend", [])] + [

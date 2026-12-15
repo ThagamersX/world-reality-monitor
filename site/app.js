@@ -153,12 +153,14 @@ function aiBlock(e) {
   const todo = (a.nog_te_controleren || []).map(x => `<li>☐ ${esc(x)}</li>`).join("");
   const warn = [...(a.kopie_van_persbureau ? ["Most sources repeat one wire agency story."] : []), ...(a.waarschuwingen || [])]
     .map(w => `<li>⚠️ ${esc(w)}</li>`).join("");
+  const conflicts = (a.tegenstrijdigheden || []).map(t => `<li>↔️ <b>${esc(t.door)}:</b> ${esc(t.claim)} <i>But:</i> ${esc(t.ander_bewijs)}</li>`).join("");
   const art = a.article;
   const script = art ? (art.videoscript || []).map(s => `<li><b>${esc(s.tijd)}</b> ${esc(s.tekst)} <span class="src">${esc(s.beeld)}</span></li>`).join("") : "";
   const artHtml = art ? `<details><summary>🤖 AI draft: article and video script</summary>
       <p class="small">Draft, not published. Review and approve first.</p>
       <h4>${esc(art.titel)}</h4><p><b>${esc(art.intro)}</b></p>
       <div style="white-space:pre-wrap">${esc(art.artikel)}</div>
+      ${(art.tegenstrijdig || []).length ? `<p><b>Where the accounts differ:</b></p><ul>${art.tegenstrijdig.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       ${(art.nog_niet_bekend || []).length ? `<p><b>Not yet known:</b></p><ul>${art.nog_niet_bekend.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
       <p><b>Video script</b></p><ul class="leads">${script}</ul>
       <p><b>YouTube:</b> ${esc(art.youtube_titel)}</p><div class="small" style="white-space:pre-wrap">${esc(art.youtube_beschrijving)}</div>
@@ -166,6 +168,7 @@ function aiBlock(e) {
     </details>` : "";
   return `<details><summary>🤖 AI verification: <span class="badge ${cls}">${esc(label)}</span> ${esc(a.zekerheid)}% sure</summary>
       <p>${esc(a.samenvatting)}</p><ul>${claims}${warn}</ul>
+      ${conflicts ? `<p><b>Does not match other evidence (show both sides):</b></p><ul>${conflicts}</ul>` : ""}
       ${todo ? `<p><b>Still to check:</b></p><ul>${todo}</ul>` : ""}
       <p class="small">${esc(a.model || "")} · ${esc(fmtTime(a.checked_at))} · a tool, not a final verdict</p>
     </details>${artHtml}`;

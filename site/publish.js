@@ -60,11 +60,38 @@ function uniqueSources(e) {
   return out.slice(0, 8);
 }
 
+// Small "How we verified" note at the bottom. The news site shows it folded, so the article
+// itself reads as our own reporting. Primary sources (official data, statements) come first.
+function verifiedNote(e, srcs, now) {
+  const link = (name, url) => `[${one(name).replace(/[\[\]]/g, "")}](${url})`;
+  const seen = new Set(), primary = [], checked = [];
+  const add = (list, name, url) => {
+    const key = one(name).toLowerCase();
+    if (!key || seen.has(key) || !/^https?:\/\//.test(url || "")) return;
+    seen.add(key); list.push(link(name, url));
+  };
+  for (const b of e.ai?.bronnen || []) {
+    if (b.soort === "officieel") add(primary, b.naam, b.url);
+    else if (["nieuwsredactie", "persbureau"].includes(b.soort)) add(checked, b.naam, b.url);
+  }
+  for (const l of srcs) {
+    if (l.reliability_tier === "A") add(primary, l.publisher || l.source_name, l.url);
+    else if (l.reliability_tier === "B") add(checked, l.publisher || l.source_name, l.url);
+  }
+  const day = `${MONTHS[now.getUTCMonth()]} ${now.getUTCDate()}, ${now.getUTCFullYear()}`;
+  const out = ["## How we verified", "",
+               `Written by Globe Watch Now in our own words. Checked on ${day} against primary sources and independent reporting.`, ""];
+  if (primary.length) out.push(`- Primary sources: ${primary.slice(0, 5).join(", ")}`);
+  if (checked.length) out.push(`- Checked against: ${checked.slice(0, 5).join(", ")}`);
+  if (!primary.length && !checked.length) out.push(`- Early reports only: ${srcs.slice(0, 4).map(l => link(l.publisher || l.source_name, l.url)).join(", ") || "none"}. In doubt? Do not publish.`);
+  return [...out, ""];
+}
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 function articleMarkdown(e, media) {
   const now = new Date();
   const art = e.ai && e.ai.article;
   const srcs = uniqueSources(e);
-  const strong = srcs.filter(l => ["A", "B"].includes(l.reliability_tier));
   const head = [
     "---",
     `title: ${one(art?.titel || e.headline)}`,
@@ -80,14 +107,15 @@ function articleMarkdown(e, media) {
   let body;
   if (art?.artikel) {
     body = [art.artikel.trim(), ""];
+    if ((art.tegenstrijdig || []).length) body.push("## Where the accounts differ", "", ...art.tegenstrijdig.map(x => `- ${one(x)}`), "");
     if ((art.nog_niet_bekend || []).length) body.push("## What is not yet known", "", ...art.nog_niet_bekend.map(x => `- ${one(x)}`), "");
   } else {
-    body = ["Write two or three sentences here in your own words about what happened.", "", "## What we know", ""];
-    body.push(...(strong.length ? strong.map(l => `- ${one(l.publisher)} reports: "${one(l.title)}"`)
-                                : ["- No official source or major newsroom yet. In doubt? Do not publish."]), "");
+    // Our own words only: the outlets' headlines stay in the dashboard, not in the article.
+    body = ["Write two or three sentences here in your own words about what happened.", "",
+            "## What we know", "", "- Write the confirmed facts here in your own words. Do not copy headlines.", "",
+            "## What is not confirmed", "", "- Early claims, numbers that do not match, anything officials have not confirmed. Delete this section if there is nothing.", ""];
   }
-  // Public sources list: official sources and newsrooms only (no unverified social posts).
-  body.push("## Sources", "", ...(strong.length ? strong : srcs).map(l => `- [${one(l.publisher || l.source_name)}: ${one(l.title).replace(/[\[\]]/g, "")}](${l.url})`), "");
+  body.push(...verifiedNote(e, srcs, now));
   return {text: head.join("\n") + body.join("\n"),
           file: `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}-${slug(art?.titel || e.headline)}.md`};
 }
