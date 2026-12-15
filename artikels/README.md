@@ -10,7 +10,7 @@ Niets anders komt daar terecht. De meldingen van de scanner blijven in het dashb
 ## Een artikel goedkeuren (± 2 minuten)
 
 1. Open het dashboard: https://thagamersx.github.io/world-reality-monitor/
-2. Zoek de gebeurtenis en klik op **✅ Publiceren op nieuwssite…**
+2. Zoek de gebeurtenis en klik op **✅ Publish to news site…**
 3. GitHub opent met het artikel al ingevuld, meestal met een vrij bruikbare foto (en soms een video) van Wikimedia Commons. Lees het na en verbeter waar nodig.
    - Staat er nog *"Write two or three sentences here…"*? Vervang die zin door twee of drie eigen zinnen. Anders wordt het artikel niet gepubliceerd.
    - Vul bij `summary:` één korte zin in. Die zie je onder de titel en in Google.
