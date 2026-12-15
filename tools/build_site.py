@@ -122,6 +122,21 @@ def slim_ai(ai: dict | None) -> dict | None:
     return out
 
 
+def bust_cache(dest: Path) -> None:
+    """Adds ?v=<content hash> to the scripts and styles in index.html, so a browser always loads
+    the new version after an update instead of an old copy from its cache."""
+    import hashlib
+    index = dest / "index.html"
+    page = index.read_text(encoding="utf-8")
+
+    def stamp(m: re.Match) -> str:
+        f = dest / m.group(2)
+        if not f.is_file():
+            return m.group(0)
+        return f'{m.group(1)}{m.group(2)}?v={hashlib.sha256(f.read_bytes()).hexdigest()[:10]}"'
+    index.write_text(re.sub(r'((?:src|href)=")((?!https?:|//)[\w./-]+\.(?:js|css))"', stamp, page), encoding="utf-8")
+
+
 def is_public_safe(e: dict) -> bool:
     if e["level"] == 3 or e["sensitive"] or e["disputed"] or e["unclear"]:
         return False
@@ -154,6 +169,7 @@ def main() -> int:
         if dest.exists():
             shutil.rmtree(dest)
         shutil.copytree(site_dir, dest)
+        bust_cache(dest)
         (dest / "data.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         print(f"[SITE] lokaal dashboard: {len(slimmed)} gebeurtenissen -> {dest}")
         return 0
@@ -179,6 +195,7 @@ def main() -> int:
     if dest.exists():
         shutil.rmtree(dest)
     shutil.copytree(site_dir, dest)
+    bust_cache(dest)
     payload = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
     if mode == "password":
         (dest / "data.enc.json").write_text(json.dumps(encrypt(payload, password)), encoding="utf-8")
