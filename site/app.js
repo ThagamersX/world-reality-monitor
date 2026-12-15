@@ -97,6 +97,7 @@ function rerender() { renderChips(); renderEvents(); updateMap(); }
 /* ---------- rendering ---------- */
 function start(data) {
   DATA = data;
+  document.dispatchEvent(new CustomEvent("wrm:data", {detail: data}));  // site/publish.js
   $("#app").hidden = false;
   const snap = $("#snap");
   snap.textContent = `Last scan: ${fmtTime(data.scanned_at)} (${ago(data.scanned_at)})`;
