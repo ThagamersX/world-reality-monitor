@@ -9,9 +9,14 @@ const REPO = (() => {
   const seg = location.pathname.split("/").filter(Boolean)[0];
   return host && seg ? `${host[1]}/${seg}` : "thagamersx/world-reality-monitor";
 })();
-const TOPIC = {conflict_security: "Conflict en veiligheid", geopolitics: "Geopolitiek", disasters: "Rampen",
-  politics: "Politiek", economy: "Economie", international_institutions: "Internationale instellingen",
-  humanitarian: "Humanitair", general_news: "Wereld"};
+// The public site is in English.
+const TOPIC = {conflict_security: "Conflict & Security", geopolitics: "Geopolitics", disasters: "Disasters",
+  politics: "Politics", economy: "Economy", international_institutions: "International", humanitarian: "Humanitarian",
+  general_news: "World"};
+const COMMONS = "https://commons.wikimedia.org/w/api.php";
+const FREE = /^(cc0|cc[ -]?zero|public domain|pd\b|pd-|cc[ -]by(-sa)?[ -]\d)/i;  // free licences, no NC/ND
+const BOOST = 'boost-templates:"Featured_picture|400% Quality_image|300% Valued_image|200%"';  // best photos first
+const SKIP = /\b(map|locator|logo|flag|coat of arms|emblem|seal|diagram|chart|icon|signature|earthquake|tsunami|disaster|damage|ruins|war|attack|fire|flood|victim|protest)\b/i;
 const MAX_URL = 7000;  // longer GitHub links can fail: then the text goes via the clipboard only
 
 let DATA = null;
@@ -55,31 +60,34 @@ function uniqueSources(e) {
   return out.slice(0, 8);
 }
 
-function articleMarkdown(e) {
+function articleMarkdown(e, media) {
   const now = new Date();
   const art = e.ai && e.ai.article;
   const srcs = uniqueSources(e);
   const strong = srcs.filter(l => ["A", "B"].includes(l.reliability_tier));
   const head = [
     "---",
-    `titel: ${one(art?.titel || e.headline)}`,
-    `datum: ${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`,
-    `categorie: ${TOPIC[e.topic] || "Wereld"}`,
-    e.loc?.label ? `locatie: ${one(e.loc.label)}` : null,
-    `samenvatting: ${one(art?.intro || "")}`,
+    `title: ${one(art?.titel || e.headline)}`,
+    `date: ${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`,
+    `category: ${TOPIC[e.topic] || "World"}`,
+    e.loc?.label ? `location: ${one(e.loc.label)}` : null,
+    `summary: ${one(art?.intro || "")}`,
+    ...(media.image ? [`image: ${media.image.url}`, `image_credit: ${media.image.credit}`,
+                       `image_link: ${media.image.link}`, `image_caption: ${media.image.caption}`] : ["image: ", "image_credit: "]),
+    ...(media.video ? [`video: ${media.video.url}`, `video_credit: ${media.video.credit}`] : ["video: "]),
     "---", "",
   ].filter(x => x !== null);
   let body;
   if (art?.artikel) {
     body = [art.artikel.trim(), ""];
-    if ((art.nog_niet_bekend || []).length) body.push("## Wat nog niet bekend is", "", ...art.nog_niet_bekend.map(x => `- ${one(x)}`), "");
+    if ((art.nog_niet_bekend || []).length) body.push("## What is not yet known", "", ...art.nog_niet_bekend.map(x => `- ${one(x)}`), "");
   } else {
-    body = ["Schrijf hier in je eigen woorden wat er gebeurd is (twee of drie zinnen).", "", "## Wat we weten", ""];
-    body.push(...(strong.length ? strong.map(l => `- ${one(l.publisher)} meldt: "${one(l.title)}"`)
-                                : ["- Nog geen officiële bron of grote redactie. Twijfel? Niet publiceren."]), "");
+    body = ["Write two or three sentences here in your own words about what happened.", "", "## What we know", ""];
+    body.push(...(strong.length ? strong.map(l => `- ${one(l.publisher)} reports: "${one(l.title)}"`)
+                                : ["- No official source or major newsroom yet. In doubt? Do not publish."]), "");
   }
   // Public sources list: official sources and newsrooms only (no unverified social posts).
-  body.push("## Bronnen", "", ...(strong.length ? strong : srcs).map(l => `- [${one(l.publisher || l.source_name)}: ${one(l.title).replace(/[\[\]]/g, "")}](${l.url})`), "");
+  body.push("## Sources", "", ...(strong.length ? strong : srcs).map(l => `- [${one(l.publisher || l.source_name)}: ${one(l.title).replace(/[\[\]]/g, "")}](${l.url})`), "");
   return {text: head.join("\n") + body.join("\n"),
           file: `${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())}-${slug(art?.titel || e.headline)}.md`};
 }
@@ -89,16 +97,67 @@ async function onClick(ev) {
   if (!b) return;
   const e = DATA.events.find(x => x.id === b.dataset.pub);
   if (!e) return;
-  const {text, file} = articleMarkdown(e);
+  // Open the tab now (a tab opened after waiting is blocked), fill in its address when the article is ready.
+  const w = window.open("about:blank", "_blank");
+  if (w) { w.opener = null; w.document.title = "Artikel klaarmaken…"; }
+  toast("Vrij bruikbare foto en video zoeken…");
+  const media = await findMedia(e).catch(() => ({}));
+  const {text, file} = articleMarkdown(e, media);
   let copied = false;
   try { await navigator.clipboard.writeText(text); copied = true; } catch { /* not allowed: fine if the link carries the text */ }
   let url = `https://github.com/${REPO}/new/main/artikels?filename=${encodeURIComponent(file)}&value=${encodeURIComponent(text)}`;
   const tooLong = url.length > MAX_URL;
   if (tooLong) url = `https://github.com/${REPO}/new/main/artikels?filename=${encodeURIComponent(file)}`;
-  window.open(url, "_blank", "noopener");
+  if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
   toast(tooLong && copied
     ? "GitHub is open. Het artikel is lang: klik in het lege tekstvak en plak (Ctrl+V). Lees na en klik op de groene knop “Commit changes”."
-    : "GitHub is open met het artikel. Lees na, pas aan waar nodig en klik op de groene knop “Commit changes”. Binnen ±5 minuten staat het op de nieuwssite.");
+    : `GitHub is open met het artikel${media.image ? " en een foto" : ""}${media.video ? " en een video" : ""}. Kijk of de foto past, lees na en klik op de groene knop “Commit changes”. Binnen ±5 minuten staat het op de nieuwssite.`);
+}
+
+/* ---------- free photos and video from Wikimedia Commons ---------- */
+function placeTerms(e) {
+  const label = one(e.loc?.label || "");
+  const terms = [];
+  const after = label.match(/\bof (.+)$/i);           // "80 km E of Hachinohe, Japan" -> "Hachinohe, Japan"
+  for (const t of [after ? after[1] : label, ...label.split(",").slice(1)]) {
+    const c = one(t.split(",")[0]);
+    if (c && !/^\d/.test(c) && !terms.includes(c)) terms.push(c);
+  }
+  return terms.slice(0, 2);
+}
+const stripTags = h => { const d = document.createElement("div"); d.innerHTML = h || ""; return one(d.textContent); };
+const uploadUrl = u => String(u || "").split("?")[0].replace(/^https:\/\/thumb\.wikimedia\.org\//, "https://upload.wikimedia.org/");
+
+async function commons(search, kind) {
+  const q = new URLSearchParams({action: "query", format: "json", origin: "*", generator: "search", gsrnamespace: "6",
+    gsrlimit: "12", gsrsearch: `${search} filetype:${kind} ${BOOST}`, prop: "imageinfo",
+    iiprop: "url|extmetadata|size|mime", iiurlwidth: "1280"});
+  const r = await fetch(`${COMMONS}?${q}`);
+  if (!r.ok) return null;
+  const pages = Object.values((await r.json()).query?.pages || {}).sort((a, b) => a.index - b.index);
+  for (const p of pages) {
+    const ii = p.imageinfo?.[0], m = ii?.extmetadata || {};
+    const lic = one(m.LicenseShortName?.value);
+    if (!ii || !FREE.test(lic) || SKIP.test(p.title)) continue;
+    if (kind === "bitmap" && (ii.width < 900 || ii.width < ii.height)) continue;  // big enough and landscape
+    const artist = stripTags(m.Artist?.value) || "unknown";
+    return {url: kind === "bitmap" ? uploadUrl(ii.thumburl || ii.url) : ii.url, link: ii.descriptionurl,
+            license: lic, artist, credit: `${kind === "bitmap" ? "Photo" : "Video"}: ${artist.slice(0, 80)}, ${lic}, via Wikimedia Commons`};
+  }
+  return null;
+}
+
+async function findMedia(e) {
+  const out = {};
+  for (const t of placeTerms(e)) {
+    // Photos of the place itself (skyline, landmarks), never photos of an earlier, different event.
+    for (const qy of [`"${t}" skyline OR cityscape OR panorama OR aerial OR landscape`, `"${t}"`]) {
+      if (!out.image && (out.image = await commons(qy, "bitmap"))) out.image.caption = `File photo: ${t}`;
+    }
+    if (!out.video && (out.video = await commons(`"${t}"`, "video"))) out.video.credit = `File footage: ${t}. ${out.video.credit}`;
+    if (out.image && out.video) break;
+  }
+  return out;
 }
 
 function toast(msg) {

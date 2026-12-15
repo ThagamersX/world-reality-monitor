@@ -8,11 +8,12 @@ Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashb
 
 ## Openbare nieuwssite
 
-- **Adres:** https://thagamersx.github.io/world-reality-monitor/nieuws/ (zonder wachtwoord, voor iedereen).
+- **Adres:** https://thagamersx.github.io/world-reality-monitor/news/ (zonder wachtwoord, voor iedereen). De site is in het Engels.
 - Toont **alleen** de artikels in de map `artikels/`. De scanner schrijft daar nooit in: alleen jij, door een artikel goed te keuren.
 - Goedkeuren: in het dashboard op **✅ Publiceren op nieuwssite…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
-- Gebouwd door `tools/build_news.py` met de stijl en teksten in `nieuws/` (titel, slogan en adres in `nieuws/instellingen.json`).
-- Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `nieuws/instellingen.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
+- Foto's en video: bij het goedkeuren zoekt het dashboard een vrij bruikbare foto (en video) van de plaats op Wikimedia Commons, met maker en licentie. YouTube-video's kun je insluiten met `video:`.
+- Gebouwd door `tools/build_news.py` met de stijl en teksten in `news/` (naam, slogan en adres in `news/settings.json`).
+- Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `news/settings.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
 - Ook: RSS-feed (`feed.xml`), sitemap voor Google (`sitemap.xml`), deelknoppen en pagina's "Hoe wij werken" en "Privacy".
 
 ## Wachtwoord
