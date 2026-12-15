@@ -88,3 +88,7 @@ footer{padding:48px 20px 40px;line-height:1.8}
 .maplibregl-ctrl-attrib a{color:var(--mute)!important}
 .maplibregl-ctrl-group{background:rgba(5,8,12,.75)!important;border:1px solid var(--rule)}
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+/* publish.js: approve an event for the public news site */
+.ev .pub{align-self:flex-start;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(62,230,196,.5);background:rgba(62,230,196,.1);color:var(--mint);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.ev .pub:hover{background:rgba(62,230,196,.2)}
+#pubtoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;width:min(560px,calc(100% - 32px));padding:14px 18px;border-radius:14px;background:rgba(8,14,20,.96);border:1px solid var(--mint);box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:15px}

@@ -72,6 +72,7 @@ let DATA, map, filter = "all", query = "";
 
 function start(data) {
   DATA = data;
+  document.dispatchEvent(new CustomEvent("wrm:data", {detail: data}));  // site/publish.js
   $("#app").hidden = false;
   const snap = $("#snap");
   snap.textContent = `Laatste scan: ${fmtTime(data.scanned_at)} (${ago(data.scanned_at)})`;

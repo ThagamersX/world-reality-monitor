@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Builds the PUBLIC news site from the articles the founder approved.
+
+Usage:  python tools/build_news.py <articles_dir> <template_dir> <out_dir>
+        python tools/build_news.py artikels nieuws _site/nieuws
+
+Only files in <articles_dir> are published. Nothing from the scanner (which holds
+unverified reports) is ever read here, so the public site can only show what a
+person put in that folder. An article is a Markdown file with a small header:
+
+    ---
+    titel: Aardbeving van 6,1 treft kust van Japan
+    datum: 2026-12-15 14:30
+    categorie: Rampen
+    samenvatting: Eén zin die onder de titel en in Google verschijnt.
+    afbeelding: https://...        (optional)
+    afbeelding_bron: Foto: ...      (optional, required when afbeelding is set)
+    locatie: Japan                  (optional)
+    ---
+    Tekst van het artikel in Markdown...
+
+Files whose name starts with "_", README.md and LEESMIJ.md are skipped (drafts / help).
+A broken article is skipped with a warning; it never stops the rest of the site.
+"""
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+import sys
+from datetime import datetime, timezone
+from email.utils import format_datetime
+from pathlib import Path
+
+import markdown
+
+MONTHS = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus",
+          "september", "oktober", "november", "december"]
+CAT_COLORS = {"conflict": "#ff5d4d", "veiligheid": "#ff5d4d", "rampen": "#ffc24b", "geopolitiek": "#7cb8ff",
+              "politiek": "#7cb8ff", "economie": "#3ee6c4", "humanitair": "#c79bff", "klimaat": "#3ee6c4",
+              "wetenschap": "#c79bff", "technologie": "#c79bff"}
+PLACEHOLDER = "Schrijf hier in je eigen woorden"  # filled in by site/publish.js
+e = lambda s: html.escape(str(s or ""), quote=True)
+
+
+# ---------- reading ----------
+
+def slugify(text: str) -> str:
+    s = text.lower()
+    for a, b in (("à", "a"), ("á", "a"), ("â", "a"), ("ä", "a"), ("è", "e"), ("é", "e"), ("ê", "e"), ("ë", "e"),
+                 ("ï", "i"), ("î", "i"), ("ô", "o"), ("ö", "o"), ("ü", "u"), ("û", "u"), ("ç", "c")):
+        s = s.replace(a, b)
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")[:80] or "artikel"
+
+
+def parse_date(text: str) -> datetime | None:
+    text = (text or "").strip().replace("T", " ").rstrip("Z")
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%d-%m-%Y %H:%M", "%d-%m-%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(text[:19], fmt).replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+    return None
+
+
+def read_article(path: Path) -> dict:
+    raw = path.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
+    meta, body = {}, raw
+    m = re.match(r"^---\n(.*?)\n---\n?(.*)$", raw, re.S)
+    if m:
+        for line in m.group(1).splitlines():
+            if ":" in line:
+                k, v = line.split(":", 1)
+                meta[k.strip().lower()] = v.strip().strip('"').strip()
+        body = m.group(2)
+    if PLACEHOLDER in body:
+        raise ValueError("de zin 'Schrijf hier in je eigen woorden...' staat er nog in: eerst zelf invullen")
+    if not meta.get("titel"):
+        raise ValueError("geen 'titel:' bovenaan")
+    when = parse_date(meta.get("datum", "")) or parse_date(path.name[:10])
+    if not when:
+        raise ValueError("geen geldige 'datum:' (gebruik bv. 2026-12-15 14:30)")
+    # Raw HTML is not allowed in articles: escape "<" so a pasted tag shows as text.
+    body_html = markdown.markdown(body.replace("<", "&lt;"), extensions=["extra", "sane_lists"])
+    body_html = re.sub(r'<a href="(?!https?://|#|/)[^"]*"', '<a href="#"', body_html)  # only web links
+    body_html = body_html.replace('<a href="http', '<a rel="noopener" target="_blank" href="http')
+    text = re.sub(r"<[^>]+>", " ", body_html)
+    words = len(text.split())
+    summary = meta.get("samenvatting") or " ".join(html.unescape(text).split())[:180]
+    img = meta.get("afbeelding", "")
+    return {
+        "slug": slugify(re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.stem)), "title": meta["titel"], "date": when, "cat": meta.get("categorie", "Nieuws"),
+        "summary": summary, "place": meta.get("locatie", ""),
+        "image": img if img.startswith("https://") else "", "image_credit": meta.get("afbeelding_bron", ""),
+        "html": body_html, "minutes": max(1, round(words / 220)),
+    }
+
+
+# ---------- rendering ----------
+
+def nl_date(d: datetime, with_time: bool = False) -> str:
+    s = f"{d.day} {MONTHS[d.month - 1]} {d.year}"
+    return s + (f", {d:%H:%M} UTC" if with_time and (d.hour or d.minute) else "")
+
+
+def cat_color(cat: str) -> str:
+    low = cat.lower()
+    return next((c for k, c in CAT_COLORS.items() if k in low), "#3ee6c4")
+
+
+def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, og_type: str = "website",
+         image: str = "", extra_head: str = "") -> str:
+    full_title = title if title == cfg["naam"] else f"{title} · {cfg['naam']}"
+    url = cfg["basis_url"] + path
+    ads = ""
+    if re.fullmatch(r"ca-pub-\d{10,20}", cfg.get("adsense_client", "")):
+        ads = (f'<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client='
+               f'{cfg["adsense_client"]}" crossorigin="anonymous"></script>')
+    return f"""<!DOCTYPE html>
+<html lang="{e(cfg.get('taal', 'nl-BE'))}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(full_title)}</title>
+<meta name="description" content="{e(desc)}">
+<link rel="canonical" href="{e(url)}">
+<meta property="og:site_name" content="{e(cfg['naam'])}">
+<meta property="og:title" content="{e(title)}">
+<meta property="og:description" content="{e(desc)}">
+<meta property="og:type" content="{og_type}">
+<meta property="og:url" content="{e(url)}">
+{f'<meta property="og:image" content="{e(image)}">' if image else ''}
+<meta name="twitter:card" content="{'summary_large_image' if image else 'summary'}">
+<meta name="theme-color" content="#05080c">
+<link rel="alternate" type="application/rss+xml" title="{e(cfg['naam'])}" href="{root}feed.xml">
+<link rel="icon" href="{root}icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{root}style.css">
+{extra_head}{ads}
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="{root}">{e(cfg['naam'])}</a>
+  <div class="links"><a href="{root}">Nieuws</a><a href="{root}over/">Hoe wij werken</a></div>
+</div></nav>
+{body}
+<footer class="wrap">
+  <div class="fgrid">
+    <div><b class="fbrand">{e(cfg['naam'])}</b><p>{e(cfg['slogan'])}</p></div>
+    <div><a href="{root}over/">Hoe wij werken</a><a href="{root}privacy/">Privacy</a><a href="{root}feed.xml">RSS</a></div>
+  </div>
+  <p class="fine">© {datetime.now(timezone.utc).year} {e(cfg['naam'])}. Elk artikel is door een mens gecontroleerd en goedgekeurd voor publicatie.</p>
+</footer>
+</body>
+</html>
+"""
+
+
+def thumb(a: dict, root: str) -> str:
+    if a["image"]:
+        return f'<div class="thumb"><img src="{e(a["image"])}" alt="" loading="lazy"></div>'
+    return (f'<div class="thumb gen" style="--c:{cat_color(a["cat"])}"><span>{e(a["place"] or a["cat"])}</span></div>')
+
+
+def meta_line(a: dict) -> str:
+    return (f'<div class="meta"><span class="tag" style="--c:{cat_color(a["cat"])}">{e(a["cat"])}</span>'
+            f'<time datetime="{a["date"].isoformat()}">{nl_date(a["date"])}</time>'
+            f'<span>{a["minutes"]} min lezen</span></div>')
+
+
+def card(a: dict, root: str, big: bool = False) -> str:
+    return f"""<a class="card{' big' if big else ''}" href="{root}{a['slug']}/">
+  {thumb(a, root)}
+  <div class="cbody">{meta_line(a)}<h{'2' if big else '3'}>{e(a['title'])}</h{'2' if big else '3'}><p>{e(a['summary'])}</p></div>
+</a>"""
+
+
+def render_index(cfg: dict, arts: list[dict], cats: list[str], cur: str | None, root: str) -> str:
+    chips = "".join(
+        f'<a class="chip"{" aria-current=page" if c == cur else ""} href="{root}{"categorie/" + slugify(c) + "/" if c else ""}">{e(c or "Alles")}</a>'
+        for c in [""] + cats) if len(cats) > 1 else ""
+    if not arts:
+        main = """<div class="empty"><h2>Binnenkort de eerste artikels</h2>
+<p>Hier verschijnen alleen berichten die door een mens gecontroleerd zijn. Kom snel terug.</p></div>"""
+    else:
+        lead = card(arts[0], root, big=True) if cur is None else ""
+        rest = arts[1:] if cur is None else arts
+        main = lead + (f'<div class="grid">{"".join(card(a, root) for a in rest)}</div>' if rest else "")
+    title = cfg["naam"] if cur is None else f"{cur}"
+    hero = f"""<header class="hero wrap">
+  <span class="pill">Gecontroleerd nieuws</span>
+  <h1>{e(cfg['kop'] if cur is None else cur)}</h1>
+  <p>{e(cfg['slogan'])}</p>
+  {f'<div class="chips">{chips}</div>' if chips else ''}
+</header>"""
+    body = f'{hero}<main class="wrap">{main}</main>'
+    path = "" if cur is None else f"categorie/{slugify(cur)}/"
+    return page(cfg, root=root, title=title, desc=cfg["slogan"], path=path, body=body)
+
+
+def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
+    url = cfg["basis_url"] + a["slug"] + "/"
+    ld = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": a["title"][:110],
+          "datePublished": a["date"].isoformat(), "description": a["summary"], "mainEntityOfPage": url,
+          "publisher": {"@type": "Organization", "name": cfg["naam"]}, "inLanguage": cfg.get("taal", "nl-BE")}
+    if a["image"]:
+        ld["image"] = [a["image"]]
+    extra = f'<script type="application/ld+json">{json.dumps(ld, ensure_ascii=False).replace("<", "\\u003c")}</script>\n'
+    fig = ""
+    if a["image"]:
+        fig = (f'<figure class="hero-img"><img src="{e(a["image"])}" alt="">'
+               f'{f"<figcaption>{e(a['image_credit'])}</figcaption>" if a["image_credit"] else ""}</figure>')
+    more = ""
+    if others:
+        more = f'<section class="more"><h2>Meer nieuws</h2><div class="grid">{"".join(card(o, root) for o in others[:3])}</div></section>'
+    share = (f'<div class="share"><span>Delen</span>'
+             f'<a href="https://wa.me/?text={e(_q(a["title"] + " " + url))}" target="_blank" rel="noopener">WhatsApp</a>'
+             f'<a href="https://www.facebook.com/sharer/sharer.php?u={e(_q(url))}" target="_blank" rel="noopener">Facebook</a>'
+             f'<a href="https://x.com/intent/post?url={e(_q(url))}&amp;text={e(_q(a["title"]))}" target="_blank" rel="noopener">X</a>'
+             f'<a href="https://bsky.app/intent/compose?text={e(_q(a["title"] + " " + url))}" target="_blank" rel="noopener">Bluesky</a></div>')
+    body = f"""<main class="wrap">
+<article class="story">
+  <a class="back" href="{root}">← Alle nieuws</a>
+  {meta_line(a)}
+  <h1>{e(a['title'])}</h1>
+  <p class="dek">{e(a['summary'])}</p>
+  <div class="byline"><span class="check">✓</span> Gecontroleerd en goedgekeurd door de redactie{f' · {e(a["place"])}' if a['place'] else ''} · {nl_date(a['date'], True)}</div>
+  {fig}
+  <div class="prose">{a['html']}</div>
+  {share}
+</article>
+{more}
+</main>"""
+    return page(cfg, root=root, title=a["title"], desc=a["summary"], path=f"{a['slug']}/", body=body,
+                og_type="article", image=a["image"], extra_head=extra)
+
+
+def _q(s: str) -> str:
+    from urllib.parse import quote
+    return quote(s, safe="")
+
+
+def render_static(cfg: dict, root: str, slug: str, title: str, md_text: str) -> str:
+    body = f'<main class="wrap"><article class="story"><h1>{e(title)}</h1><div class="prose">{markdown.markdown(md_text)}</div></article></main>'
+    return page(cfg, root=root, title=title, desc=title, path=f"{slug}/", body=body)
+
+
+def feed(cfg: dict, arts: list[dict]) -> str:
+    items = "".join(
+        f"<item><title>{e(a['title'])}</title><link>{e(cfg['basis_url'] + a['slug'] + '/')}</link>"
+        f"<guid>{e(cfg['basis_url'] + a['slug'] + '/')}</guid><pubDate>{format_datetime(a['date'])}</pubDate>"
+        f"<category>{e(a['cat'])}</category><description>{e(a['summary'])}</description></item>" for a in arts[:30])
+    return (f'<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>{e(cfg["naam"])}</title>'
+            f'<link>{e(cfg["basis_url"])}</link><description>{e(cfg["slogan"])}</description>'
+            f'<language>{e(cfg.get("taal", "nl-BE"))}</language>{items}</channel></rss>\n')
+
+
+def sitemap(cfg: dict, arts: list[dict], cats: list[str]) -> str:
+    urls = [cfg["basis_url"], cfg["basis_url"] + "over/"] + [cfg["basis_url"] + f"categorie/{slugify(c)}/" for c in cats]
+    rows = [f"<url><loc>{e(u)}</loc></url>" for u in urls]
+    rows += [f"<url><loc>{e(cfg['basis_url'] + a['slug'] + '/')}</loc><lastmod>{a['date']:%Y-%m-%d}</lastmod></url>" for a in arts]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+            + "".join(rows) + "</urlset>\n")
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def main() -> int:
+    art_dir, tpl_dir, dest = (Path(a) for a in sys.argv[1:4])
+    cfg = json.loads((tpl_dir / "instellingen.json").read_text(encoding="utf-8"))
+    cfg["basis_url"] = cfg["basis_url"].rstrip("/") + "/"
+
+    arts, seen = [], set()
+    for f in sorted(art_dir.glob("*.md")) if art_dir.exists() else []:
+        if f.name.startswith("_") or f.name.upper() in ("LEESMIJ.MD", "README.MD"):
+            continue
+        try:
+            a = read_article(f)
+        except Exception as err:  # one bad file must not take the site down
+            print(f"::warning file={f}::Artikel overgeslagen: {err}")
+            continue
+        if a["slug"] in seen or a["slug"] in ("over", "privacy", "categorie"):
+            a["slug"] += "-2"
+        seen.add(a["slug"])
+        arts.append(a)
+    arts.sort(key=lambda a: a["date"], reverse=True)
+    cats = sorted({a["cat"] for a in arts})
+
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    for asset in ("style.css", "icon.svg"):
+        shutil.copy(tpl_dir / asset, dest / asset)
+
+    write(dest / "index.html", render_index(cfg, arts, cats, None, ""))
+    for c in cats:
+        write(dest / "categorie" / slugify(c) / "index.html",
+              render_index(cfg, [a for a in arts if a["cat"] == c], cats, c, "../../"))
+    for a in arts:
+        others = [o for o in arts if o is not a]
+        write(dest / a["slug"] / "index.html", render_article(cfg, a, others, "../"))
+    for slug, title in (("over", "Hoe wij werken"), ("privacy", "Privacy")):
+        write(dest / slug / "index.html",
+              render_static(cfg, "../", slug, title, (tpl_dir / f"{slug}.md").read_text(encoding="utf-8")))
+    write(dest / "feed.xml", feed(cfg, arts))
+    write(dest / "sitemap.xml", sitemap(cfg, arts, cats))
+    print(f"[NIEUWS] {len(arts)} artikel(s) gepubliceerd in {len(cats)} categorie(ën) -> {dest}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

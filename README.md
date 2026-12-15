@@ -6,6 +6,15 @@ Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashb
 - **Dashboard** (`site/`): donkere kaart (wereldbol of plat) waarop je kunt inzoomen tot straatniveau. Vanaf zoom 11 zie je de grenzen van gemeenten, steden en dorpen; vanaf zoom 13 ook deelgemeenten en wijken.
 - **Automatisch** (`.github/workflows/scan.yml`): elk uur scannen, dashboard bouwen en online zetten via GitHub Pages.
 
+## Openbare nieuwssite
+
+- **Adres:** https://thagamersx.github.io/world-reality-monitor/nieuws/ (zonder wachtwoord, voor iedereen).
+- Toont **alleen** de artikels in de map `artikels/`. De scanner schrijft daar nooit in: alleen jij, door een artikel goed te keuren.
+- Goedkeuren: in het dashboard op **✅ Publiceren op nieuwssite…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
+- Gebouwd door `tools/build_news.py` met de stijl en teksten in `nieuws/` (titel, slogan en adres in `nieuws/instellingen.json`).
+- Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `nieuws/instellingen.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
+- Ook: RSS-feed (`feed.xml`), sitemap voor Google (`sitemap.xml`), deelknoppen en pagina's "Hoe wij werken" en "Privacy".
+
 ## Wachtwoord
 
 Het dashboard is versleuteld met het wachtwoord in de GitHub-instelling **Settings > Secrets and variables > Actions > `WRM_SITE_PASSWORD`**.

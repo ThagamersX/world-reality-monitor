@@ -6,7 +6,7 @@ on:
   workflow_dispatch: {}     # handmatig starten via de knop "Run workflow"
   push:
     branches: [main]
-    paths: ["site/**", "tools/**", "scanner/**", ".github/workflows/**"]
+    paths: ["site/**", "tools/**", "scanner/**", ".github/workflows/**", "artikels/**", "nieuws/**"]
 
 permissions:
   contents: read
@@ -62,6 +62,15 @@ jobs:
         run: |
           pip install --quiet cryptography
           python tools/build_site.py scanner/output site _site
+
+      # Openbare nieuwssite op /nieuws/: ALLEEN de artikels die jij in de map artikels/ zette.
+      # Een fout hier mag het dashboard niet tegenhouden.
+      - name: Nieuwssite bouwen
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
+          pip install --quiet markdown==3.10
+          python tools/build_news.py artikels nieuws _site/nieuws
 
       - uses: actions/configure-pages@v6
         if: steps.check.outputs.ok == 'true'
