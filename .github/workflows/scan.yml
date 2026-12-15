@@ -89,6 +89,15 @@ jobs:
         if: steps.check.outputs.ok == 'true'
         with:
           path: _site
+      # GitHub weigert het online zetten soms ("Fetching artifact metadata failed").
+      # Dan na een halve minuut nog eens proberen in plaats van tot de volgende run te wachten.
       - id: deploy
         if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Even wachten en opnieuw proberen
+        if: steps.check.outputs.ok == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        if: steps.check.outputs.ok == 'true' && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5
