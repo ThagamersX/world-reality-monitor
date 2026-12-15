@@ -37,7 +37,7 @@ function addButtons() {
     const b = document.createElement("button");
     b.className = "pub";
     b.dataset.pub = e.id;
-    b.textContent = e.level === 3 ? "⚠️ Gevoelig: toch publiceren…" : "✅ Publiceren op nieuwssite…";
+    b.textContent = e.level === 3 ? "⚠️ Sensitive: publish anyway…" : "✅ Publish to news site…";
     card.appendChild(b);
   }
 }
@@ -99,8 +99,8 @@ async function onClick(ev) {
   if (!e) return;
   // Open the tab now (a tab opened after waiting is blocked), fill in its address when the article is ready.
   const w = window.open("about:blank", "_blank");
-  if (w) { w.opener = null; w.document.title = "Artikel klaarmaken…"; }
-  toast("Vrij bruikbare foto en video zoeken…");
+  if (w) { w.opener = null; w.document.title = "Preparing article…"; }
+  toast("Looking for a free-to-use photo and video…");
   const media = await findMedia(e).catch(() => ({}));
   const {text, file} = articleMarkdown(e, media);
   let copied = false;
@@ -110,8 +110,8 @@ async function onClick(ev) {
   if (tooLong) url = `https://github.com/${REPO}/new/main/artikels?filename=${encodeURIComponent(file)}`;
   if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
   toast(tooLong && copied
-    ? "GitHub is open. Het artikel is lang: klik in het lege tekstvak en plak (Ctrl+V). Lees na en klik op de groene knop “Commit changes”."
-    : `GitHub is open met het artikel${media.image ? " en een foto" : ""}${media.video ? " en een video" : ""}. Kijk of de foto past, lees na en klik op de groene knop “Commit changes”. Binnen ±5 minuten staat het op de nieuwssite.`);
+    ? "GitHub is open. The article is long: click in the empty text box and paste (Ctrl+V). Read it through and click the green “Commit changes” button."
+    : `GitHub is open with the article${media.image ? " and a photo" : ""}${media.video ? " and a video" : ""}. Check that the photo fits, read it through and click the green “Commit changes” button. It will be on the news site within about 5 minutes.`);
 }
 
 /* ---------- free photos and video from Wikimedia Commons ---------- */

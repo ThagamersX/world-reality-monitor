@@ -18,7 +18,11 @@ import os
 import re
 import shutil
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import clarify  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 GAZ = json.loads((HERE / "gazetteer.json").read_text(encoding="utf-8"))
@@ -39,21 +43,34 @@ def locate(event: dict) -> dict | None:
                         "label": l.get("place") or f"{float(l['lat']):.2f}, {float(l['lon']):.2f}"}
             except (TypeError, ValueError):
                 pass
+    # Prefer a city over a country ("Russian strike hits Kharkiv" -> Kharkiv), headline first.
     for text in [event["headline"]] + [l.get("title", "") for l in event["leads"]]:
-        m = GAZ_RE.search(text or "")
-        if m:
-            lat, lon, label, kind = GAZ[m.group(1).lower()]
+        hits = [GAZ[m.group(1).lower()] for m in GAZ_RE.finditer(text or "")]
+        if hits:
+            lat, lon, label, kind = next((h for h in hits if h[3] == "city"), hits[0])
             return {"lat": lat, "lon": lon, "exact": False, "label": label, "kind": kind}
     return None
 
 
-def slim(event: dict, idx: int) -> dict:
+def slim(event: dict, idx: int, now: datetime) -> dict:
     leads = [{k: l.get(k) for k in LEAD_FIELDS if l.get(k) not in (None, "")} for l in event["leads"]]
+    pubs = sorted({l.get("publisher") or "" for l in event["leads"]} | {o["name"] for o in event.get("origins", {}).values()}, key=len, reverse=True)
+    title = clarify.clean_title(event["headline"], pubs)
+    for l in leads:
+        l["title"] = clarify.clean_title(l.get("title", ""), pubs) or l.get("title", "")
+    loc = locate(event)
+    cats = clarify.categorize(event)
+    skey, slabel, sexpl = clarify.status_info(event.get("verification_status", ""))
     return {
         "id": f"e{idx}",
-        "headline": event["headline"],
-        "topic": event.get("topic"),
-        "status": event.get("verification_status"),
+        "title": title,
+        "original_headline": event["headline"],
+        "categories": cats,
+        "status": skey,
+        "status_label": slabel,
+        "status_explain": sexpl,
+        "summary": clarify.summarize(event, title, cats, loc, now),
+        "unclear": clarify.is_unclear(event, title, cats, loc),
         "score": event.get("corroboration_score"),
         "level": event.get("publication_level"),
         "origins": event.get("independent_origins"),
@@ -66,16 +83,15 @@ def slim(event: dict, idx: int) -> dict:
         "disputed": event.get("disputed_words") or [],
         "auto_official": event.get("official_data_is_automatic"),
         "is_new": event.get("is_new", False),
-        "loc": locate(event),
+        "loc": loc,
         "leads": leads[:25],
     }
 
 
 def is_public_safe(e: dict) -> bool:
-    if e["level"] == 3 or e["sensitive"] or e["disputed"]:
+    if e["level"] == 3 or e["sensitive"] or e["disputed"] or e["unclear"]:
         return False
-    s = e["status"] or ""
-    return s.startswith(("BEVESTIGD", "OFFICI", "MEERDERE"))
+    return e["status"] in ("confirmed", "official", "multiple")
 
 
 def encrypt(payload: bytes, password: str) -> dict:
@@ -93,7 +109,8 @@ def main() -> int:
     out_dir, site_dir, dest = (Path(a) for a in sys.argv[1:4])
     events = json.loads((out_dir / "LAATSTE_events.json").read_text(encoding="utf-8"))
     report = json.loads((out_dir / "LAATSTE_bronnen.json").read_text(encoding="utf-8"))
-    slimmed = [slim(e, i) for i, e in enumerate(events)]
+    now = datetime.now(timezone.utc)
+    slimmed = [slim(e, i, now) for i, e in enumerate(events)]
 
     password = os.environ.get("WRM_SITE_PASSWORD", "").strip()
     if not password and os.environ.get("WRM_PUBLIC_SAFE") != "1":
@@ -107,6 +124,7 @@ def main() -> int:
     else:
         hidden = 0
     data = {"scanned_at": report["scanned_at"], "mode": mode, "hidden": hidden,
+            "categories": {k: v[0] for k, v in clarify.CATEGORIES.items()} | {"other": "Other"},
             "sources": report["sources"], "events": slimmed}
 
     if dest.exists():
@@ -118,7 +136,8 @@ def main() -> int:
     else:
         (dest / "data.json").write_bytes(payload)
     located = sum(1 for e in slimmed if e["loc"])
-    print(f"[SITE] mode={mode}: {len(slimmed)} events ({located} on the map), {hidden} hidden")
+    unclear = sum(1 for e in slimmed if e["unclear"])
+    print(f"[SITE] mode={mode}: {len(slimmed)} events ({located} on the map, {unclear} unclear), {hidden} hidden")
     return 0
 
 

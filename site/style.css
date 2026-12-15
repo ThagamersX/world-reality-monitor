@@ -25,7 +25,17 @@ section{padding:48px 20px 8px}
 section h2{font-size:clamp(26px,3.2vw,36px);font-weight:700;margin-bottom:8px}
 .lede{color:var(--mute);margin:0 0 20px;max-width:72ch}
 .small{font-size:13px;color:var(--mute)}
-.mapbox{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--rule);background:radial-gradient(70% 70% at 50% 50%,rgba(62,230,196,.07),transparent 70%),#03060a;box-shadow:0 0 60px rgba(62,230,196,.08)}
+.mapbox{position:relative;border-radius:22px;overflow:hidden;border:1px solid rgba(124,184,255,.25);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 20px 80px rgba(20,60,140,.25);
+background:
+ radial-gradient(1px 1px at 12% 18%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 28% 72%,#cfe3ff 50%,transparent 51%),
+ radial-gradient(1.5px 1.5px at 41% 33%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 57% 86%,#fff 50%,transparent 51%),
+ radial-gradient(1px 1px at 68% 12%,#bcd7ff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 83% 58%,#fff 50%,transparent 51%),
+ radial-gradient(1px 1px at 92% 27%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 7% 63%,#fff 50%,transparent 51%),
+ radial-gradient(1px 1px at 35% 8%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 76% 92%,#cfe3ff 50%,transparent 51%),
+ radial-gradient(1px 1px at 50% 50%,rgba(255,255,255,.6) 50%,transparent 51%) 0 0/97px 89px,
+ radial-gradient(1px 1px at 50% 50%,rgba(190,215,255,.45) 50%,transparent 51%) 23px 41px/151px 137px,
+ radial-gradient(60% 75% at 50% 50%,#13234a 0%,#0a1230 45%,#050816 75%,#020309 100%)}
+#map.flat{background:#0c3a5e}
 #map{height:min(72vh,720px);min-height:420px;width:100%}
 .legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:4px 12px;max-width:calc(100% - 120px);font:12px var(--mono);color:var(--mute);background:rgba(5,8,12,.72);backdrop-filter:blur(8px);padding:6px 10px;border-radius:10px;border:1px solid var(--rule)}
 .legend i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:0}
@@ -88,6 +98,21 @@ footer{padding:48px 20px 40px;line-height:1.8}
 .maplibregl-ctrl-attrib a{color:var(--mute)!important}
 .maplibregl-ctrl-group{background:rgba(5,8,12,.75)!important;border:1px solid var(--rule)}
 .maplibregl-ctrl-group button .maplibregl-ctrl-icon{filter:invert(1)}
+
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:12px;padding:14px;border:1px solid var(--rule);border-radius:16px;background:var(--panel)}
+.frow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.flabel{font:600 12px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.06em;width:64px;flex:none}
+.chips button small{font:500 11px var(--mono);color:var(--mute);margin-left:4px}
+.toggle{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);cursor:pointer;min-height:40px}
+.toggle input{width:18px;height:18px;accent-color:var(--mint)}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:12.5px;padding:3px 10px;border-radius:8px;background:rgba(124,184,255,.10);border:1px solid rgba(124,184,255,.22);color:#cfe3ff}
+.know{border-left:2px solid var(--mint);padding:2px 0 2px 12px}
+.know b{font:600 12px var(--mono);color:var(--mint);text-transform:uppercase;letter-spacing:.06em}
+.know p{margin:4px 0 0;font-size:14.5px}
+.know .orig{font-size:12.5px;color:var(--mute);font-style:italic;overflow-wrap:anywhere}
+.badge.new{background:rgba(124,184,255,.16);border-color:rgba(124,184,255,.5);color:var(--blue)}
+@media(max-width:600px){.flabel{width:100%}}
 /* publish.js: approve an event for the public news site */
 .ev .pub{align-self:flex-start;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(62,230,196,.5);background:rgba(62,230,196,.1);color:var(--mint);font:600 14px inherit;font-family:inherit;cursor:pointer}
 .ev .pub:hover{background:rgba(62,230,196,.2)}

@@ -10,7 +10,7 @@ Een nieuwsscanner die **elk uur vanzelf draait** op GitHub (gratis) en een dashb
 
 - **Adres:** https://thagamersx.github.io/world-reality-monitor/news/ (zonder wachtwoord, voor iedereen). De site is in het Engels.
 - Toont **alleen** de artikels in de map `artikels/`. De scanner schrijft daar nooit in: alleen jij, door een artikel goed te keuren.
-- Goedkeuren: in het dashboard op **✅ Publiceren op nieuwssite…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
+- Goedkeuren: in het dashboard op **✅ Publish to news site…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
 - Foto's en video: bij het goedkeuren zoekt het dashboard een vrij bruikbare foto (en video) van de plaats op Wikimedia Commons, met maker en licentie. YouTube-video's kun je insluiten met `video:`.
 - Gebouwd door `tools/build_news.py` met de stijl en teksten in `news/` (naam, slogan en adres in `news/settings.json`).
 - Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `news/settings.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
