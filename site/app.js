@@ -209,11 +209,8 @@ function renderChips() {
   const counts = {};
   pool.forEach(e => e.categories.forEach(c => counts[c] = (counts[c] || 0) + 1));
   const cats = Object.keys(DATA.categories).filter(c => counts[c] || F.cats.has(c));
-  const sl = $("#catchips").scrollLeft;
   $("#catchips").innerHTML = `<button data-c="" aria-pressed="${F.cats.size === 0}">All topics</button>` +
     cats.map(c => `<button data-c="${esc(c)}" aria-pressed="${F.cats.has(c)}">${CAT_ICON[c] || ""} ${esc(DATA.categories[c])} <small>${counts[c] || 0}</small></button>`).join("");
-  $("#catchips").scrollLeft = sl;
-  $("#catchips").onwheel = ev => { if (Math.abs(ev.deltaY) > Math.abs(ev.deltaX)) { ev.currentTarget.scrollLeft += ev.deltaY; ev.preventDefault(); } };
   $("#catchips").onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
     const c = b.dataset.c;
