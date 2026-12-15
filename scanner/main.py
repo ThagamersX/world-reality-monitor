@@ -18,6 +18,7 @@ import argparse
 import json
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -33,6 +34,7 @@ DRAFTS_DIR = OUT_DIR / "drafts"
 STATE_FILE = HERE / "state" / "seen.json"
 SOURCES_FILE = HERE / "sources.json"
 STATE_KEEP_DAYS = 7
+MAX_PARALLEL_SOURCES = 8
 
 
 def load_sources() -> list[dict]:
@@ -73,30 +75,63 @@ def save_state(state: dict) -> None:
     STATE_FILE.write_text(json.dumps(state, indent=1), encoding="utf-8")
 
 
-def scan(sources: list[dict], discovered_at: str) -> tuple[list[dict], list[dict]]:
-    leads, report = [], []
+def _read_one(source: dict, discovered_at: str) -> tuple[list[dict], str]:
+    reader = wrm_sources.READERS.get(source.get("type", ""))
+    if reader is None:
+        return [], "overgeslagen (onbekend type)"
+    try:
+        return reader(source, discovered_at), "ok"
+    except wrm_sources.SourceNotConfigured as exc:
+        return [], f"niet ingesteld: {exc}"
+    except wrm_sources.GdeltBlocked:
+        return [], "mislukt: GDELT blokkeert (HTTP 429)"
+    except HTTPError as exc:
+        return [], f"mislukt: HTTP {exc.code}"
+    except ET.ParseError:
+        return [], "mislukt: feed onleesbaar"
+    except (URLError, OSError, ValueError, KeyError) as exc:
+        return [], f"mislukt: geen verbinding of foute data ({type(exc).__name__})"
+
+
+def scan(sources: list[dict], discovered_at: str, state: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """Reads all sources AT THE SAME TIME (much faster than one by one).
+    Slow or strict sources (with "min_interval_minutes" in sources.json, e.g. GDELT) are only
+    read again after that interval; in between, their previous results are reused."""
+    state = state if state is not None else {}
+    cache = state.setdefault("source_cache", {})
+    now = wrm_sources.parse_date(discovered_at)
+    todo, reused = [], {}
     for source in sources:
         name = source.get("name", "?")
-        reader = wrm_sources.READERS.get(source.get("type", ""))
-        print(f"[INFO] {name}")
-        if reader is None:
-            report.append({"name": name, "result": "overgeslagen (onbekend type)", "count": 0})
-            continue
-        try:
-            found, result = reader(source, discovered_at), "ok"
-        except wrm_sources.SourceNotConfigured as exc:
-            found, result = [], f"niet ingesteld: {exc}"
-        except wrm_sources.GdeltBlocked:
-            found, result = [], "mislukt: GDELT blokkeert (HTTP 429)"
-        except HTTPError as exc:
-            found, result = [], f"mislukt: HTTP {exc.code}"
-        except ET.ParseError:
-            found, result = [], "mislukt: feed onleesbaar"
-        except (URLError, OSError, ValueError, KeyError) as exc:
-            found, result = [], f"mislukt: geen verbinding of foute data ({type(exc).__name__})"
-        if result != "ok":
-            print(f"[WARN]   {result}")
-        print(f"[INFO]   {len(found)} berichten")
+        interval = source.get("min_interval_minutes")
+        prev = cache.get(name)
+        if interval and prev and now - wrm_sources.parse_date(prev["at"]) < timedelta(minutes=interval):
+            reused[name] = prev
+        else:
+            todo.append(source)
+
+    results: dict[str, tuple[list[dict], str]] = {}
+    with ThreadPoolExecutor(max_workers=MAX_PARALLEL_SOURCES) as pool:
+        futures = {pool.submit(_read_one, s, discovered_at): s for s in todo}
+        for fut in as_completed(futures):
+            results[futures[fut].get("name", "?")] = fut.result()
+
+    leads, report = [], []
+    for source in sources:  # report in the order of sources.json
+        name = source.get("name", "?")
+        if name in reused:
+            found = reused[name]["leads"]
+            result = (f"ok (hergebruikt, elke {source['min_interval_minutes']} min opnieuw)" if not reused[name].get("failed")
+                      else f"overgeslagen na fout, opnieuw over max. {source['min_interval_minutes']} min")
+        else:
+            found, result = results[name]
+            if source.get("min_interval_minutes"):
+                # After a failure (e.g. GDELT rate limit), wait the full interval too, keeping older results.
+                ok = result == "ok"
+                cache[name] = {"at": discovered_at, "failed": not ok,
+                               "leads": found if ok else (cache.get(name) or {}).get("leads", [])}
+        tag = "[INFO]" if result.startswith("ok") else "[WARN]"
+        print(f"{tag} {name}: {len(found)} berichten ({result})")
         report.append({"name": name, "result": result, "count": len(found)})
         leads.extend(found)
     return leads, report
@@ -108,7 +143,7 @@ def run_once() -> None:
     discovered_at = wrm_sources.to_iso(now)
     state = load_state()
 
-    leads, report = scan(load_sources(), discovered_at)
+    leads, report = scan(load_sources(), discovered_at, state)
     upgrade_known_newsrooms(leads)
     unique, seen_now = [], set()
     for l in leads:
@@ -140,7 +175,7 @@ def run_once() -> None:
         state["seen_urls"].setdefault(l["url"], discovered_at)
     save_state(state)
 
-    ok = sum(1 for r in report if r["result"] == "ok")
+    ok = sum(1 for r in report if r["result"].startswith("ok"))
     multi = sum(1 for e in events if e["independent_origins"] >= 2)
     print()
     print(f"[KLAAR] {ok} van {len(report)} bronnen werkten. {len(unique)} berichten -> {len(events)} gebeurtenissen "
@@ -152,12 +187,12 @@ def run_once() -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="World Reality Monitor 0.3")
-    parser.add_argument("--loop", type=int, metavar="MINUTEN", help="herhaal elke N minuten (min. 5)")
+    parser.add_argument("--loop", type=int, metavar="MINUTEN", help="herhaal elke N minuten (min. 2)")
     args = parser.parse_args()
     if not args.loop:
         run_once()
         return 0
-    minutes = max(args.loop, 5)
+    minutes = max(args.loop, 2)
     print(f"[INFO] Scant elke {minutes} minuten. Stoppen: Ctrl+C.")
     try:
         while True:

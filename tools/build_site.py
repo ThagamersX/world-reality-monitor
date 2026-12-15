@@ -52,6 +52,7 @@ def slim(event: dict, idx: int) -> dict:
     return {
         "id": f"e{idx}",
         "headline": event["headline"],
+        "flash": event.get("flash_text") or "",
         "topic": event.get("topic"),
         "status": event.get("verification_status"),
         "score": event.get("corroboration_score"),

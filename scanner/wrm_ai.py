@@ -3,7 +3,7 @@ WRM - AI verification and AI writer (Claude API).
 
 What it does, per scan:
 1. Picks the strongest NEW events (2+ independent sources) that were not checked yet.
-2. AI verification: Claude searches the web (max a few searches), splits the story into
+2. AI verification: Claude searches the web (2 searches per check), splits the story into
    claims and labels each one (confirmed / claim by a party / unconfirmed / disputed),
    flags wire copy and sensitive content, and gives a verdict.
 3. AI writer: only for events the verification judged confirmed, Claude writes a Dutch
@@ -12,7 +12,7 @@ What it does, per scan:
 
 Safety rules (hard-coded):
 - OFF unless WRM_AI_ENABLED=1, a plan is chosen (WRM_AI_PLAN) and ANTHROPIC_API_KEY is set.
-- A monthly budget (WRM_AI_MONTHLY_BUDGET_USD, default 40) stops all AI calls when reached.
+- A monthly budget (WRM_AI_MONTHLY_BUDGET_USD, default per plan) stops all AI calls when reached.
 - The AI can only make the publication level STRICTER, never looser.
 - Nothing is ever published. Everything lands in the review queue.
 """
@@ -27,20 +27,21 @@ from pathlib import Path
 # Plans (the founder picks one with the GitHub variable WRM_AI_PLAN)
 # ---------------------------------------------------------------------------
 PLANS = {
-    "zuinig": {"verify_model": "claude-haiku-5-5", "write_model": "claude-sonnet-5-5",
-               "verifications_per_day": 10, "articles_per_day": 3},
-    "gebalanceerd": {"verify_model": "claude-sonnet-5-5", "write_model": "claude-sonnet-5-5",
-                     "verifications_per_day": 6, "articles_per_day": 3},
-    "beste": {"verify_model": "claude-opus-5-5", "write_model": "claude-opus-5-5",
-              "verifications_per_day": 6, "articles_per_day": 3},
+    # ~$45/month at full daily limits: many fast, cheap checks
+    "snel": {"verify_model": "claude-haiku-5-5", "write_model": "claude-sonnet-5-5", "searches": 2,
+             "verifications_per_day": 40, "articles_per_day": 10, "budget": 50},
+    # ~$90/month: twice the volume of "snel"
+    "breed": {"verify_model": "claude-haiku-5-5", "write_model": "claude-sonnet-5-5", "searches": 2,
+              "verifications_per_day": 80, "articles_per_day": 20, "budget": 100},
+    # ~$65/month: fewer but more thorough checks
+    "kwaliteit": {"verify_model": "claude-sonnet-5-5", "write_model": "claude-sonnet-5-5", "searches": 2,
+                  "verifications_per_day": 15, "articles_per_day": 10, "budget": 70},
 }
-VERIFICATIONS_PER_RUN = 3
-WEB_SEARCHES_PER_CHECK = 3
+VERIFICATIONS_PER_RUN = 4
 MIN_ORIGINS_TO_VERIFY = 2
 RECHECK_AFTER_HOURS = 3          # a developing story may be re-checked ...
 RECHECK_IF_ORIGINS_GREW_BY = 2   # ... when this many new independent sources joined
 CACHE_KEEP_DAYS = 7
-DEFAULT_MONTHLY_BUDGET_USD = 40.0
 
 # USD per million tokens (input, output, cache read, cache write 5 min).
 # Source: platform.claude.com/docs/en/about-claude/pricing, checked 15 Dec 2026.
@@ -157,10 +158,15 @@ class AiSettings:
         self.enabled = env.get("WRM_AI_ENABLED", "").strip() == "1"
         self.plan_name = env.get("WRM_AI_PLAN", "").strip().lower()
         self.plan = PLANS.get(self.plan_name)
+        if self.plan:  # optional overrides with GitHub variables
+            self.plan = dict(self.plan)
+            for key, var in (("verifications_per_day", "WRM_AI_CHECKS_PER_DAY"), ("articles_per_day", "WRM_AI_ARTICLES_PER_DAY")):
+                if (env.get(var) or "").strip().isdigit():
+                    self.plan[key] = int(env[var])
         try:
-            self.budget = float(env.get("WRM_AI_MONTHLY_BUDGET_USD") or DEFAULT_MONTHLY_BUDGET_USD)
+            self.budget = float(env.get("WRM_AI_MONTHLY_BUDGET_USD") or (self.plan or {}).get("budget", 50))
         except ValueError:
-            self.budget = DEFAULT_MONTHLY_BUDGET_USD
+            self.budget = float((self.plan or {}).get("budget", 50))
         self.has_key = bool(env.get("ANTHROPIC_API_KEY"))
 
     def why_off(self) -> str | None:
@@ -246,10 +252,10 @@ def _event_material(event: dict) -> str:
     return "\n".join(lines)
 
 
-def verify_event(client, event: dict, model: str, ledger: Ledger) -> dict | None:
+def verify_event(client, event: dict, model: str, ledger: Ledger, searches: int = 2) -> dict | None:
     messages = [{"role": "user", "content": _event_material(event)}]
-    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": WEB_SEARCHES_PER_CHECK}, VERIFY_TOOL]
-    system = VERIFY_SYSTEM.format(max_searches=WEB_SEARCHES_PER_CHECK)
+    tools = [{"type": "web_search_20260318", "name": "web_search", "max_uses": searches}, VERIFY_TOOL]
+    system = VERIFY_SYSTEM.format(max_searches=searches)
     for _ in range(3):  # a long web search turn can pause; continue it at most twice
         r = _create(client, model, ledger, system=system, messages=messages, tools=tools,
                     tool_choice={"type": "auto"}, output_config={"effort": "medium"})
@@ -327,7 +333,8 @@ def run_ai(events: list[dict], state_dir: Path, now: datetime | None = None, cli
             _apply(ev, entry)
         grew = entry and ev["independent_origins"] >= entry["origins_at_check"] + RECHECK_IF_ORIGINS_GREW_BY \
             and entry["checked_at"] <= (now - timedelta(hours=RECHECK_AFTER_HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        if (not entry or grew) and ev["independent_origins"] >= MIN_ORIGINS_TO_VERIFY:
+        official = any(l.get("reliability_tier") == "A" for l in ev["leads"])
+        if (not entry or grew) and (ev["independent_origins"] >= MIN_ORIGINS_TO_VERIFY or official):
             todo.append(ev)
 
     off = settings.why_off()
@@ -353,7 +360,7 @@ def run_ai(events: list[dict], state_dir: Path, now: datetime | None = None, cli
             break
         print(f"[AI]   Verifiëren: {ev['headline'][:70]}")
         try:
-            report = verify_event(client, ev, plan["verify_model"], ledger)
+            report = verify_event(client, ev, plan["verify_model"], ledger, plan["searches"])
         except Exception as exc:  # network/API problem: never let AI break the scan
             print(f"[AI]     fout: {type(exc).__name__}: {exc}")
             ledger.save()

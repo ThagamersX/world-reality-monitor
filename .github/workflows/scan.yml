@@ -2,7 +2,7 @@ name: Scan en dashboard
 
 on:
   schedule:
-    - cron: "7 * * * *"   # elk uur, 41 minuten na het uur (UTC)
+    - cron: "*/10 * * * *"   # elke 10 minuten (GitHub kan dit soms vertragen of overslaan)
   workflow_dispatch: {}     # handmatig starten via de knop "Run workflow"
   push:
     branches: [main]
@@ -53,6 +53,8 @@ jobs:
           WRM_AI_ENABLED: ${{ vars.WRM_AI_ENABLED }}
           WRM_AI_PLAN: ${{ vars.WRM_AI_PLAN }}
           WRM_AI_MONTHLY_BUDGET_USD: ${{ vars.WRM_AI_MONTHLY_BUDGET_USD }}
+          WRM_AI_CHECKS_PER_DAY: ${{ vars.WRM_AI_CHECKS_PER_DAY }}
+          WRM_AI_ARTICLES_PER_DAY: ${{ vars.WRM_AI_ARTICLES_PER_DAY }}
         run: python main.py
 
       # Veiligheid: zonder wachtwoord wordt er NIETS online gezet.

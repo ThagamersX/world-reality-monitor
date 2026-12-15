@@ -232,6 +232,16 @@ def review_queue(events: list[dict], report: list[dict], generated: str) -> str:
     new = [e for e in events if e.get("is_new")]
     lines += [f"**{len(events)} gebeurtenissen**, waarvan **{len(new)} nieuw** sinds de vorige ronde.", ""]
 
+    flashes = [e for e in events if e.get("is_new") and e.get("flash_text")]
+    lines += ["## ⚡ Flitsen: nieuw sinds de vorige ronde, met bronvermelding", "",
+              "_Klaar om snel te posten nadat je de bron hebt geopend. Niveau 3 = eerst goedkeuren._", ""]
+    for e in flashes[:40]:
+        tag = "🔴 niveau 3 · " if e["publication_level"] == 3 else ""
+        lines.append(f"- {tag}{e['flash_text']} ([bron]({e.get('flash_url') or e['leads'][0]['url']}))")
+    if not flashes:
+        lines.append("Geen nieuwe flitsen.")
+    lines.append("")
+
     multi = [e for e in events if e["independent_origins"] >= 2 or e["corroboration_score"] >= 40]
     single = [e for e in events if e not in multi]
     lines += ["## 1. Te controleren (meerdere bronnen of officiële bron)", ""]

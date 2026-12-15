@@ -45,7 +45,7 @@ def ev(head, urls, origins=2, level=2):
 
 state = Path(tempfile.mkdtemp())
 now = datetime(2026, 12, 15, 12, tzinfo=timezone.utc)
-ENV = {"WRM_AI_ENABLED": "1", "WRM_AI_PLAN": "gebalanceerd", "ANTHROPIC_API_KEY": "x", "WRM_AI_MONTHLY_BUDGET_USD": "40"}
+ENV = {"WRM_AI_ENABLED": "1", "WRM_AI_PLAN": "snel", "ANTHROPIC_API_KEY": "x", "WRM_AI_MONTHLY_BUDGET_USD": "40"}
 
 # 1. Off by default
 events = [ev("Taiwan quake", ["https://usgs/1", "https://bbc/1"])]
@@ -65,7 +65,7 @@ assert events[0]["ai"]["oordeel"] == "bevestigd" and events[0]["ai"]["article"][
 assert events[1]["publication_level"] == 3, "AI flagged sensitive -> level 3"
 assert "ai" not in events[2]
 calls = fake.beta.messages.calls
-assert all(c["model"] == "claude-sonnet-5-5" and c["fallbacks"] == "default" for c in calls)
+assert all(c["model"] == "claude-haiku-5-5" and "fallbacks" not in c or c["model"] == "claude-sonnet-5-5" and c["fallbacks"] == "default" for c in calls)
 assert "ANTHROPIC" not in json.dumps([c.get("system", "") for c in calls])
 usage = json.loads((state / "ai_usage.json").read_text())
 assert usage["days"]["2026-12-15"] == {"verifications": 2, "articles": 2}, usage
@@ -80,7 +80,7 @@ print("OK cache reused, no extra cost")
 
 # 4. Budget stop
 (state / "ai_cache.json").unlink()
-usage["spent_usd"] = 39.9; (state / "ai_usage.json").write_text(json.dumps(usage))
+usage["spent_usd"] = 39.95; (state / "ai_usage.json").write_text(json.dumps(usage))
 r = wrm_ai.run_ai([ev("Other", ["https://o/1", "https://o/2"])], state, now, fake, env=ENV)
 assert "maandbudget" in r["result"] and len(fake.beta.messages.calls) == n, r
 print("OK budget cap stops calls:", r["result"])

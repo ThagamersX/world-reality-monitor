@@ -157,6 +157,7 @@ function card(e) {
   return `<article class="ev" id="${esc(e.id)}">
     <div class="row">${e.is_new ? "<span>🆕</span>" : ""}<span class="badge ${BADGE[k]}">${esc(e.status)}</span>${warn}${disp}${auto}</div>
     <h3>${esc(e.headline)}</h3>
+    ${e.flash && e.is_new ? `<p class="small">Flits (na controle): ${esc(e.flash)}</p>` : ""}
     <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100 · ${esc(e.origins)} onafhankelijke bron${e.origins === 1 ? "" : "nen"}</span><span>${esc(ago(e.last_seen))}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, +e.score || 0))}%"></i></div></div>
     <div class="row"><span>Eerst: <b style="color:var(--ink)">${esc(e.first_source || "?")}</b>${esc(lead)}</span>
@@ -180,7 +181,7 @@ function renderEvents() {
 
 function renderSources() {
   $("#srctable tbody").innerHTML = DATA.sources.map(s => `<tr><td>${esc(s.name)}</td>
-    <td class="${s.result === "ok" ? "good" : "bad"}">${esc(s.result)}</td><td class="num">${esc(s.count)}</td></tr>`).join("");
+    <td class="${String(s.result).startsWith("ok") ? "good" : "bad"}">${esc(s.result)}</td><td class="num">${esc(s.count)}</td></tr>`).join("");
 }
 
 /* ---------- map ---------- */

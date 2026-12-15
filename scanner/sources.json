@@ -1,5 +1,5 @@
 {
-  "_comment": "WRM 0.3 source list. Turn a source off with \"enabled\": false. reliability_tier: A = official/primary data, B = established newsroom, C = unknown/aggregator, D = social media or partisan. The tier is a starting point for the corroboration score, not a verdict. Reddit is NOT included: Reddit ended its public RSS feeds on 13 Nov 2026 and closes its public API in March 2027.",
+  "_comment": "WRM 0.3 source list. Turn a source off with \"enabled\": false. reliability_tier: A = official/primary data, B = established newsroom, C = unknown/aggregator, D = social media or partisan. The tier is a starting point for the corroboration score, not a verdict. Reddit is NOT included: Reddit ended its public RSS feeds on 13 Nov 2026 and closes its public API in March 2027. \"min_interval_minutes\": read this source at most every N minutes (results are reused in between).",
   "known_newsrooms": [
     "reuters",
     "ap",
@@ -62,7 +62,8 @@
       "country": "international",
       "terms_status": "Free, no key. Strict rate limit (1 request per 5 s); often returns HTTP 429 in late 2026.",
       "reliability_tier": "C",
-      "speed": "medium"
+      "speed": "medium",
+      "min_interval_minutes": 15
     },
     {
       "name": "BBC News - World",
@@ -192,7 +193,8 @@
       "reliability_tier": "A",
       "country": "United States",
       "speed": "slow",
-      "terms_status": "US government, free. Links point to the original agency."
+      "terms_status": "US government, free. Links point to the original agency.",
+      "min_interval_minutes": 30
     },
     {
       "name": "NOAA Tsunami - Pacific (PTWC)",
