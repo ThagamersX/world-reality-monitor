@@ -118,3 +118,12 @@ footer{padding:48px 20px 40px;line-height:1.8}
 .ev .pub{align-self:flex-start;min-height:40px;padding:0 16px;border-radius:999px;border:1px solid rgba(62,230,196,.5);background:rgba(62,230,196,.1);color:var(--mint);font:600 14px inherit;font-family:inherit;cursor:pointer}
 .ev .pub:hover{background:rgba(62,230,196,.2)}
 #pubtoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:20;width:min(560px,calc(100% - 32px));padding:14px 18px;border-radius:14px;background:rgba(8,14,20,.96);border:1px solid var(--mint);box-shadow:0 10px 40px rgba(0,0,0,.5);font-size:15px}
+
+/* photo on every event card */
+.ev .evimg{margin:-20px -20px 0;border-radius:18px 18px 0 0;overflow:hidden;background:#0e1a22}
+.ev .evimg a{display:block}
+.ev .evimg img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#0e1a22}
+.ev .evimg figcaption{font-size:12px;color:var(--mute);padding:6px 20px 0;overflow-wrap:anywhere}
+.ev .evimg .phbox{aspect-ratio:16/9;display:grid;place-items:center;font-size:56px;opacity:.5;background:radial-gradient(circle at 30% 20%,rgba(62,230,196,.18),transparent 60%),#0e1a22}
+.ev .vids{font-size:13px;color:var(--mute)}
+.ev .vids a{color:var(--mint)}

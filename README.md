@@ -12,9 +12,19 @@ Een nieuwsscanner die **elke 10 minuten vanzelf draait** op GitHub (gratis) en e
 - Toont **alleen** de artikels in de map `artikels/`. De scanner schrijft daar nooit in: alleen jij, door een artikel goed te keuren.
 - Goedkeuren: in het dashboard op **✅ Publish to news site…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
 - Foto's en video: bij het goedkeuren zoekt het dashboard een vrij bruikbare foto (en video) van de plaats op Wikimedia Commons, met maker en licentie. YouTube-video's kun je insluiten met `video:`.
+- Beelden van de gebeurtenis zelf: staat er een Bluesky- of Telegram-bericht met foto of video van ter plaatse bij, dan zet de knop een regel `embed:` in het artikel. De site toont dat bericht met de officiële insluitcode van Bluesky of Telegram (niet gekopieerd). Vertrouw je het niet, wis dan die regel.
 - Gebouwd door `tools/build_news.py` met de stijl en teksten in `news/` (naam, slogan en adres in `news/settings.json`).
 - Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `news/settings.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
 - Ook: RSS-feed (`feed.xml`), sitemap voor Google (`sitemap.xml`), deelknoppen en pagina's "Hoe wij werken" en "Privacy".
+
+## Foto bij elke gebeurtenis (dashboard)
+
+Elke kaart op het dashboard toont bovenaan een foto (code: `scanner/wrm_media.py` en `site/media.js`):
+1. **Foto van de gebeurtenis** die een bron zelf bij haar bericht zette (RSS-foto, GDELT, Bluesky, Telegram) of de deelfoto (og:image) van het bronartikel. Foto's van ter plaatse (Telegram/Bluesky) eerst, met "not verified". Altijd met de naam van de bron en een link; we tonen ze rechtstreeks van hun server en kopiëren niets.
+2. Anders een **vrije foto van de plaats** van Wikimedia Commons, met het label "File photo ..., not of this event".
+3. Anders een gekleurd vlak met het icoon van het onderwerp.
+
+Video's van ter plaatse (Telegram, Bluesky) staan als link onder de titel. Deze persfoto's zijn auteursrechtelijk beschermd: ze komen daarom **niet** op de openbare nieuwssite, alleen op je dashboard achter het wachtwoord.
 
 ## Wachtwoord
 

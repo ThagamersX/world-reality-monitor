@@ -27,6 +27,7 @@ import wrm_ai
 import wrm_drafts
 import wrm_events
 import wrm_sources
+import wrm_media
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -160,6 +161,12 @@ def run_once() -> None:
     for e in events:
         e["is_new"] = any(l["is_new"] for l in e["leads"])
     events.sort(key=lambda e: wrm_events.priority(e, now), reverse=True)
+    try:
+        looked = wrm_media.add_media(events, state, now)
+        with_photo = sum(1 for e in events if e.get("media"))
+        print(f"[INFO] Foto's: {with_photo} van {len(events)} gebeurtenissen hebben een foto van de bron ({looked} artikels opgezocht).")
+    except Exception as exc:  # noqa: BLE001 - photos are a bonus, never a reason to stop
+        print(f"[WARN] Foto's zoeken mislukt: {type(exc).__name__}")
     report.append(wrm_ai.run_ai(events, STATE_FILE.parent, now))
 
     stamp = now.strftime("%Y%m%d_%H%M%S")

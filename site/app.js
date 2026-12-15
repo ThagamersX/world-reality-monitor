@@ -110,6 +110,13 @@ function start(data) {
   $("#unclearlbl").textContent = `Show unclear items (${nUnclear})`;
   $("#showunclear").onchange = ev => { F.unclear = ev.target.checked; rerender(); };
   $("#q").oninput = ev => { F.q = ev.target.value.trim().toLowerCase(); rerender(); };
+  // A source photo that no longer loads: show the place photo instead.
+  $("#evs").addEventListener("error", ev => {
+    const fig = ev.target.closest?.("figure.evimg");
+    if (!fig || ev.target.tagName !== "IMG" || fig.dataset.place) return;
+    const e = DATA.events.find(x => x.id === fig.dataset.ph);
+    if (e) { fig.outerHTML = placeholder(e); hydratePhotos(); }
+  }, true);
   renderFigs(); rerender(); renderSources(); initMap();
 }
 
@@ -174,6 +181,52 @@ function aiBlock(e) {
     </details>${artHtml}`;
 }
 
+/* ---------- a photo on every card ---------- */
+// 1. A photo the source attached to its report (shown from the source's own server, with its name).
+// 2. Otherwise a free photo of the place from Wikimedia Commons, clearly marked "File photo".
+// 3. Otherwise a coloured tile with the topic icon.
+function photo(e) {
+  const m = e.media;
+  if (m?.image) {
+    const who = esc(m.credit || "the source");
+    const cap = m.scene ? `📷 From the scene (not verified) · © ${who} ↗` : `📷 Photo from the report · © ${who} ↗`;
+    return `<figure class="evimg" data-ph="${esc(e.id)}"><a href="${esc(safeUrl(m.link || m.image))}" target="_blank" rel="noopener noreferrer">
+      <img src="${esc(m.image)}" alt="${esc(m.alt || "")}" loading="lazy" referrerpolicy="no-referrer"></a>
+      <figcaption>${cap}</figcaption></figure>`;
+  }
+  return placeholder(e);
+}
+function placeholder(e) {
+  const icon = CAT_ICON[e.categories[0]] || "🌍";
+  return `<figure class="evimg ph" data-ph="${esc(e.id)}" data-place="1"><div class="phbox">${icon}</div>
+    <figcaption>${e.loc ? "Looking for a photo of the place…" : "No photo yet"}</figcaption></figure>`;
+}
+async function fillPlace(fig) {
+  const e = DATA.events.find(x => x.id === fig.dataset.ph);
+  if (!e?.loc || !window.WRMMedia) { fig.querySelector("figcaption").textContent = "No photo yet"; return; }
+  const p = await window.WRMMedia.placePhoto(e).catch(() => null);
+  if (!fig.isConnected) return;
+  if (!p) { fig.querySelector("figcaption").textContent = "No photo yet"; return; }
+  fig.classList.remove("ph");
+  fig.innerHTML = `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer"><img src="${esc(p.url)}" alt="${esc(p.place)}" loading="lazy"></a>
+    <figcaption>🗂️ File photo of ${esc(p.place)}, not of this event · ${esc(p.credit)}</figcaption>`;
+}
+const photoWatch = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
+  for (const en of entries) if (en.isIntersecting) { photoWatch.unobserve(en.target); fillPlace(en.target); }
+}, {rootMargin: "400px"}) : null;
+function hydratePhotos() {
+  for (const fig of document.querySelectorAll("#evs figure[data-place]:not([data-watch])")) {
+    fig.dataset.watch = "1";
+    photoWatch ? photoWatch.observe(fig) : fillPlace(fig);
+  }
+}
+function videoLinks(e) {
+  const v = e.videos || [];
+  if (!v.length) return "";
+  return `<p class="vids">▶ Video from the scene (unverified): ${v.map(x =>
+    `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.credit)}</a>`).join(" · ")}</p>`;
+}
+
 function card(e) {
   const k = klass(e);
   const tags = e.categories.map(c => `<span class="tag">${CAT_ICON[c] || ""} ${esc(DATA.categories[c] || c)}</span>`).join("");
@@ -185,9 +238,11 @@ function card(e) {
   const orig = e.original_headline && e.original_headline !== e.title
     ? `<p class="orig">Original headline: “${esc(e.original_headline)}”</p>` : "";
   return `<article class="ev" id="${esc(e.id)}">
+    ${photo(e)}
     <div class="row">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}" title="${esc(e.status_explain)}">${esc(e.status_label)}</span>${warn}${unclear}</div>
     <div class="tags">${tags}</div>
     <h3>${esc(e.title)}</h3>
+    ${videoLinks(e)}
     ${e.flash && e.is_new ? `<p class="small">Flash (post after checking): ${esc(e.flash)}</p>` : ""}
     <div class="know"><b>What we know</b><p>${esc(e.summary)}</p><p class="small">${esc(e.status_explain)}</p>${orig}</div>
     <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `📍 ${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
@@ -203,6 +258,7 @@ function renderEvents() {
   $("#evs").innerHTML = list.slice(0, 300).map(card).join("");
   $("#count").textContent = `${list.length} event${list.length === 1 ? "" : "s"}${list.length > 300 ? " (showing the strongest 300)" : ""}`;
   $("#none").hidden = list.length > 0;
+  hydratePhotos();
   $("#evs").onclick = ev => {
     const b = ev.target.closest("[data-map]"); if (!b) return;
     const e = DATA.events.find(x => x.id === b.dataset.map);
