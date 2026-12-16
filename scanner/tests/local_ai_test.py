@@ -14,6 +14,8 @@ class Fake(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         seen.append(body)
+        if body["model"] == "no-think-model" and "think" in body:
+            self.send_response(400); self.end_headers(); self.wfile.write(b'{"error":"does not support thinking"}'); return
         out = REPORT if "oordeel" in body["format"]["properties"] else ARTICLE
         data = json.dumps({"message": {"role": "assistant", "content": json.dumps(out)}, "done": True}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(data)
@@ -30,6 +32,13 @@ assert events[0]["ai"]["oordeel"] == "bevestigd" and events[0]["ai"]["article"][
 assert seen[0]["model"] == "test-model" and seen[0]["stream"] is False and seen[0]["format"]["type"] == "object"
 assert "You can NOT search" in seen[0]["messages"][0]["content"]
 print("OK local Ollama mode:", r["result"])
+
+# A model without thinking support (like llama3.1) rejects "think": retried without it
+env2 = dict(env, WRM_OLLAMA_MODEL="no-think-model")
+events = [ev("Quake two", ["https://127.0.0.1:1/e", "https://127.0.0.1:1/f"])]
+r = wrm_ai.run_ai(events, Path(tempfile.mkdtemp()), env=env2)
+assert events[0]["ai"]["article"], r
+print("OK model without thinking support works:", r["result"])
 
 # Ollama not running -> scan continues, friendly message
 env["WRM_OLLAMA_URL"] = "http://127.0.0.1:9/api/chat"

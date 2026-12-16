@@ -385,12 +385,24 @@ def _local_material(event: dict) -> str:
 
 def ollama_json(url: str, model: str, system: str, user: str, schema: dict) -> dict | None:
     from urllib.request import Request, urlopen
-    body = json.dumps({"model": model, "stream": False, "format": schema, "think": False,
-                       "options": {"temperature": 0.2, "num_ctx": 16384},
-                       "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}).encode()
-    req = Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urlopen(req, timeout=OLLAMA_TIMEOUT_SECONDS) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
+    from urllib.error import HTTPError
+    payload = {"model": model, "stream": False, "format": schema, "think": False,
+               "options": {"temperature": 0.2, "num_ctx": 16384},
+               "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+
+    def post(p: dict) -> dict:
+        req = Request(url, data=json.dumps(p).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(req, timeout=OLLAMA_TIMEOUT_SECONDS) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+
+    try:
+        data = post(payload)
+    except HTTPError as exc:
+        # Models without a thinking mode (e.g. llama3.1) may reject the "think" field: retry without it.
+        if exc.code != 400:
+            raise
+        payload.pop("think")
+        data = post(payload)
     try:
         return json.loads(data["message"]["content"])
     except (KeyError, json.JSONDecodeError):
