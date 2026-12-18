@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 import wrm_ai
 import wrm_drafts
 import wrm_events
+import wrm_flights  # noqa: F401 - registers the "flight_watch" source type
 import wrm_sources
 import wrm_media
 

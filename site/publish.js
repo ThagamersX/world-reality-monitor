@@ -34,7 +34,7 @@ function addButtons() {
     b.className = "pub";
     b.dataset.pub = e.id;
     b.textContent = e.level === 3 ? "⚠️ Sensitive: publish anyway…" : "✅ Publish to news site…";
-    card.insertBefore(b, card.querySelector(".go, details"));
+    card.insertBefore(b, card.querySelector(":scope > .go, :scope > details"));
   }
 }
 

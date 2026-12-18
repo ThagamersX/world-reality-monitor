@@ -158,7 +158,10 @@ def group_events(leads: list[dict]) -> list[dict]:
             if t and c["_t0"] and abs((t - c["_t0"]).total_seconds()) > GROUP_WINDOW_HOURS * 3600:
                 continue
             for j in c["_seeds"]:
-                if _quake_match(lead, leads[j]):
+                if lead.get("flight_key") or leads[j].get("flight_key"):
+                    # Flight watch: one event per aircraft visit, never mixed with headlines.
+                    sim = 1.0 if lead.get("flight_key") == leads[j].get("flight_key") else 0.0
+                elif _quake_match(lead, leads[j]):
                     sim = 1.0
                 elif _is_quake(lead) and _is_quake(leads[j]):
                     sim = 0.0   # two different quakes: never merge on words alone
@@ -252,7 +255,7 @@ def build_event(members: list[dict]) -> dict:
         if n_orig < 2:
             flash += " (not yet independently confirmed)"
 
-    return {
+    event = {
         "flash_text": flash,
         "flash_url": headline_lead["url"] if flash else "",
         "headline": headline_lead["title"],
@@ -273,6 +276,14 @@ def build_event(members: list[dict]) -> dict:
         "needs_human_approval": True,   # 0.3 never publishes on its own
         "leads": members,
     }
+    flights = [l["flight"] for l in members if l.get("flight")]
+    if flights:
+        # Measured positions, not a news report: own status, and a score that says how notable
+        # the flight is (not how well corroborated). Level 3: it comes with speculation.
+        event.update({"verification_status": "VLUCHTDATA (ADS-B, automatisch)", "flash_text": "", "flash_url": "",
+                      "corroboration_score": max(f.get("interest", 0) for f in flights),
+                      "publication_level": 3, "flight": flights[-1]})
+    return event
 
 
 def priority(event: dict, now: datetime | None = None) -> float:

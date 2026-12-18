@@ -324,6 +324,130 @@
       "country": "international",
       "speed": "fast",
       "terms_status": "Public hashtag RSS. Each post belongs to its author."
+    },
+    {
+      "name": "Flight watch - sanctioned countries (ADS-B)",
+      "type": "flight_watch",
+      "enabled": true,
+      "min_interval_minutes": 5,
+      "_comment": "Watches aircraft flying into, over or out of the countries below, using free ADS-B position data. Turn a country off with \"enabled\": false. Edit \"context\" when the situation changes (it appears in the speculation text). query_points = [lat, lon, radius in nautical miles, max 250]. Borders come from flight_zones.json (tools/make_flight_zones.py).",
+      "providers": [
+        "https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
+        "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}"
+      ],
+      "watch_registrations": ["RU", "BY", "CN", "KP", "IR"],
+      "zones": [
+        {
+          "code": "IRN",
+          "own_cc": "IR",
+          "enabled": true,
+          "name": "Iran",
+          "context": "Since April 2026 the US has enforced a naval blockade of Iranian ports, on top of wide sanctions, so goods that cannot arrive by sea may be flown in",
+          "coverage_note": "Iran has very few volunteer ADS-B receivers. Many flights over Iran are never seen, and military aircraft often fly with their transponder off.",
+          "query_points": [
+            [37.5, 47.5, 250],
+            [37.0, 55.5, 250],
+            [32.5, 49.5, 250],
+            [34.0, 58.0, 250],
+            [28.0, 53.0, 250],
+            [28.5, 60.0, 250]
+          ],
+          "airports": [
+            ["Tehran Imam Khomeini", 35.416, 51.152],
+            ["Tehran Mehrabad", 35.689, 51.313],
+            ["Payam (Karaj) cargo airport", 35.776, 50.827],
+            ["Mashhad", 36.235, 59.641],
+            ["Isfahan", 32.751, 51.861],
+            ["Shiraz", 29.539, 52.59],
+            ["Tabriz", 38.134, 46.235],
+            ["Bandar Abbas", 27.218, 56.378],
+            ["Kish Island", 26.526, 53.98],
+            ["Qeshm", 26.81, 55.896],
+            ["Ahvaz", 31.337, 48.762],
+            ["Kerman", 30.274, 56.951],
+            ["Zahedan", 29.476, 60.906],
+            ["Hamadan (Nojeh air base)", 35.212, 48.653],
+            ["Bushehr", 28.945, 50.835],
+            ["Chabahar", 25.443, 60.382],
+            ["Kermanshah", 34.346, 47.158],
+            ["Yazd", 31.905, 54.277],
+            ["Rasht", 37.325, 49.606]
+          ]
+        },
+        {
+          "code": "VEN",
+          "own_cc": "VE",
+          "enabled": true,
+          "name": "Venezuela",
+          "context": "Venezuela is under US sanctions",
+          "query_points": [
+            [9.0, -70.0, 250],
+            [8.5, -63.5, 250],
+            [4.0, -64.0, 250]
+          ],
+          "airports": [
+            ["Caracas Maiquetia", 10.601, -66.991],
+            ["Valencia", 10.15, -67.928],
+            ["Maracaibo", 10.558, -71.728],
+            ["El Libertador air base (Maracay)", 10.183, -67.557],
+            ["Barcelona", 10.107, -64.689]
+          ]
+        },
+        {
+          "code": "CUB",
+          "own_cc": "CU",
+          "enabled": true,
+          "name": "Cuba",
+          "context": "Cuba is under a US trade embargo",
+          "query_points": [
+            [22.5, -81.0, 250],
+            [20.5, -76.0, 250]
+          ],
+          "airports": [
+            ["Havana Jose Marti", 22.989, -82.409],
+            ["Varadero", 23.034, -81.435],
+            ["Santiago de Cuba", 19.97, -75.836],
+            ["Holguin", 20.785, -76.315],
+            ["San Antonio de los Banos air base", 22.871, -82.509]
+          ]
+        },
+        {
+          "code": "PRK",
+          "own_cc": "KP",
+          "enabled": true,
+          "name": "North Korea",
+          "context": "North Korea is under UN sanctions",
+          "coverage_note": "There are almost no ADS-B receivers in or near North Korea, so very little is visible.",
+          "query_points": [
+            [40.0, 127.0, 250]
+          ],
+          "airports": [
+            ["Pyongyang Sunan", 39.224, 125.67]
+          ]
+        },
+        {
+          "code": "SYR",
+          "own_cc": "SY",
+          "enabled": false,
+          "name": "Syria",
+          "context": "",
+          "query_points": [
+            [35.0, 38.5, 250]
+          ],
+          "airports": [
+            ["Damascus", 33.411, 36.516],
+            ["Hmeimim air base (Latakia)", 35.401, 35.949],
+            ["Aleppo", 36.181, 37.224]
+          ]
+        }
+      ],
+      "topic": "flight_watch",
+      "publisher": "adsb.lol",
+      "source_type": "ADS-B flight positions (volunteer receivers, automatic)",
+      "reliability_tier": "C",
+      "country": "international",
+      "speed": "near real time",
+      "terms_status": "adsb.lol data is Open Database License (ODbL): free, also commercially, with attribution. airplanes.live (fallback) is for non-commercial use."
     }
   ]
 }

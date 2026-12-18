@@ -29,7 +29,7 @@ MAX_PAGE_BYTES = 400_000
 CACHE_KEEP_DAYS = 3
 # Links we cannot read without a browser, or that never have a useful photo.
 NO_LOOKUP_HOSTS = ("news.google.com", "t.me", "bsky.app", "mastodon.social", "seismicportal.eu",
-                   "earthquake.usgs.gov", "eonet.gsfc.nasa.gov", "tsunami.gov", "gdacs.org")
+                   "earthquake.usgs.gov", "eonet.gsfc.nasa.gov", "tsunami.gov", "gdacs.org", "adsb.lol")
 # Logos and placeholders that sites use as og:image when an article has no photo.
 GENERIC = re.compile(r"(logo|placeholder|default|fallback|social[-_]?share|og[-_]?default|brand|favicon|sprite)", re.I)
 

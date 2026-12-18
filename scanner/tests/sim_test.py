@@ -33,6 +33,9 @@ FAKE = {
  "public.api.bsky.app": json.dumps({"feed":[{"post":{"uri":"at://did/app.bsky.feed.post/abc","author":{"handle":"bnonews.com"},"record":{"text":"BREAKING: Magnitude 6.3 earthquake strikes Hualien, Taiwan","createdAt":iso(33)}}}]}).encode(),
  "t.me": ('<div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="nexta_live/9001"><div class="tgme_widget_message_text js-message_text" dir="auto">⚡️Explosion at <b>BASF</b> plant in Ludwigshafen, Germany, huge smoke cloud</div><time datetime="%s" class="time">x</time></div>' % iso(18)).encode(),
  "mastodon.social": rss([]),
+ # Flight watch: a Russian military Il-76 on the ground at Tehran Imam Khomeini.
+ "api.adsb.lol": json.dumps({"ac":[{"hex":"154a2b","flight":"RFF7721","r":"RA-78830","t":"IL76","dbFlags":1,
+                                     "lat":35.42,"lon":51.16,"alt_baro":"ground","gs":10,"track":120,"seen_pos":3}]}).encode(),
 }
 calls = []
 def fake_download(url, headers=None, data=None):
