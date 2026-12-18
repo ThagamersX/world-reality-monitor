@@ -33,12 +33,19 @@ function addButtons() {
     const b = document.createElement("button");
     b.className = "pub";
     b.dataset.pub = e.id;
-    b.textContent = e.level === 3 ? "⚠️ Sensitive: publish anyway…" : "✅ Publish to news site…";
+    b.textContent = e.level === 3 ? "Sensitive topic: write article anyway" : "Write article for the news site";
     card.insertBefore(b, card.querySelector(".go, details"));
   }
 }
 
 const one = s => String(s ?? "").replace(/\s+/g, " ").trim();
+// Same clean-up as scanner/wrm_style.py, for drafts written before it existed: no emoji, no em dashes, no bold.
+const tidy = s => String(s ?? "")
+  .replace(/[\u{1F000}-\u{1FAFF}\u2600-\u27BF\uFE0F\u200D]/gu, "")
+  .replace(/\*\*(.+?)\*\*/g, "$1")
+  .replace(/(\S)[ \t]*[\u2014\u2015][ \t]*(?=\S)/g, "$1, ")
+  .replace(/(\S)[ \t]+\u2013[ \t]+(?=\S)/g, "$1, ")
+  .replace(/[ \t]{2,}/g, " ").trim();
 const pad = n => String(n).padStart(2, "0");
 
 function slug(s) {
@@ -56,7 +63,7 @@ function uniqueSources(e) {
   return out.slice(0, 8);
 }
 
-// Small "How we verified" note at the bottom. The news site shows it folded, so the article
+// Short list of sources at the bottom. The news site shows it folded, so the article
 // itself reads as our own reporting. Primary sources (official data, statements) come first.
 function verifiedNote(e, srcs, now) {
   const link = (name, url) => `[${one(name).replace(/[\[\]]/g, "")}](${url})`;
@@ -74,15 +81,12 @@ function verifiedNote(e, srcs, now) {
     if (l.reliability_tier === "A") add(primary, l.publisher || l.source_name, l.url);
     else if (l.reliability_tier === "B") add(checked, l.publisher || l.source_name, l.url);
   }
-  const day = `${MONTHS[now.getUTCMonth()]} ${now.getUTCDate()}, ${now.getUTCFullYear()}`;
-  const out = ["## How we verified", "",
-               `Written by Globe Watch Now in our own words. Checked on ${day} against primary sources and independent reporting.`, ""];
-  if (primary.length) out.push(`- Primary sources: ${primary.slice(0, 5).join(", ")}`);
-  if (checked.length) out.push(`- Checked against: ${checked.slice(0, 5).join(", ")}`);
+  const out = ["## Sources", ""];
+  if (primary.length) out.push(`- Official: ${primary.slice(0, 5).join(", ")}`);
+  if (checked.length) out.push(`- Also reported by: ${checked.slice(0, 5).join(", ")}`);
   if (!primary.length && !checked.length) out.push(`- Early reports only: ${srcs.slice(0, 4).map(l => link(l.publisher || l.source_name, l.url)).join(", ") || "none"}. In doubt? Do not publish.`);
   return [...out, ""];
 }
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 function articleMarkdown(e, media) {
   const now = new Date();
@@ -90,11 +94,12 @@ function articleMarkdown(e, media) {
   const srcs = uniqueSources(e);
   const head = [
     "---",
-    `title: ${one(art?.titel || e.headline)}`,
+    `title: ${tidy(one(art?.titel || e.headline)).replace(/[.!]+$/, "")}`,
     `date: ${now.getUTCFullYear()}-${pad(now.getUTCMonth() + 1)}-${pad(now.getUTCDate())} ${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}`,
     `category: ${TOPIC[e.topic] || "World"}`,
     e.loc?.label ? `location: ${one(e.loc.label)}` : null,
-    `summary: ${one(art?.intro || "")}`,
+    `summary: ${tidy(one(art?.intro || ""))}`,
+    "author: ",
     ...(media.image ? [`image: ${media.image.url}`, `image_credit: ${media.image.credit}`,
                        `image_link: ${media.image.link}`, `image_caption: ${media.image.caption}`] : ["image: ", "image_credit: "]),
     ...(media.video ? [`video: ${media.video.url}`, `video_credit: ${media.video.credit}`] : ["video: "]),
@@ -103,14 +108,13 @@ function articleMarkdown(e, media) {
   ].filter(x => x !== null);
   let body;
   if (art?.artikel) {
-    body = [art.artikel.trim(), ""];
-    if ((art.tegenstrijdig || []).length) body.push("## Where the accounts differ", "", ...art.tegenstrijdig.map(x => `- ${one(x)}`), "");
-    if ((art.nog_niet_bekend || []).length) body.push("## What is not yet known", "", ...art.nog_niet_bekend.map(x => `- ${one(x)}`), "");
+    // Conflicting accounts and open questions are part of the story text (see the writer prompt),
+    // not separate headed lists: those make every article look like the same template.
+    body = [tidy(art.artikel), ""];
   } else {
     // Our own words only: the outlets' headlines stay in the dashboard, not in the article.
-    body = ["Write two or three sentences here in your own words about what happened.", "",
-            "## What we know", "", "- Write the confirmed facts here in your own words. Do not copy headlines.", "",
-            "## What is not confirmed", "", "- Early claims, numbers that do not match, anything officials have not confirmed. Delete this section if there is nothing.", ""];
+    body = ["Write the story here in your own words. The first sentence says what happened, where and when.", "",
+            "Then the details: who says what, and what is not confirmed yet. Do not copy headlines.", ""];
   }
   body.push(...verifiedNote(e, srcs, now));
   return {text: head.join("\n") + body.join("\n"),

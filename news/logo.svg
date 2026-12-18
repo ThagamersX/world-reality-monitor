@@ -5,7 +5,7 @@
 </g>
 <circle cx="150" cy="150" r="92" fill="url(#pld)"/>
 <g transform="translate(150 150) rotate(-24)">
-<path d="M-130 0 A130 26 0 0 0 130 0" fill="none" stroke="#05080c" stroke-width="28"/>
+<path d="M-130 0 A130 26 0 0 0 130 0" fill="none" stroke="#ffffff" stroke-width="28"/>
 <path d="M-130 0 A130 26 0 0 0 130 0" fill="none" stroke="#3ee6c4" stroke-width="10" stroke-linecap="round"/>
 <circle cx="122" cy="-8.9" r="14" fill="#ff5d4d"/>
 </g>

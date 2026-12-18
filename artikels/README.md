@@ -10,9 +10,9 @@ Niets anders komt daar terecht. De meldingen van de scanner blijven in het dashb
 ## Een artikel goedkeuren (± 2 minuten)
 
 1. Open het dashboard: https://thagamersx.github.io/world-reality-monitor/
-2. Zoek de gebeurtenis en klik op **✅ Publish to news site…**
+2. Zoek de gebeurtenis en klik op **Write article for the news site**
 3. GitHub opent met het artikel al ingevuld, meestal met een vrij bruikbare foto (en soms een video) van Wikimedia Commons. Lees het na en verbeter waar nodig.
-   - Staat er nog *"Write two or three sentences here…"*? Vervang die zin door twee of drie eigen zinnen. Anders wordt het artikel niet gepubliceerd.
+   - Staat er nog *"Write the story here…"* of *"Then the details…"*? Vervang die zinnen door je eigen tekst. Anders wordt het artikel niet gepubliceerd.
    - Vul bij `summary:` één korte zin in. Die zie je onder de titel en in Google.
    - **Foto:** open de link bij `image_link:` om te zien of de foto past. Past hij niet? Maak de regels `image:` en `image_credit:` leeg, of zoek zelf een andere (zie hieronder).
    - **Video:** wil je een YouTube-video tonen? Zet de link achter `video:`, bv. `video: https://www.youtube.com/watch?v=...`.
@@ -23,7 +23,7 @@ Is het tekstvak op GitHub leeg? Dan was het artikel te lang voor de link. Klik i
 
 ## Een artikel aanpassen of offline halen
 
-- **Aanpassen:** klik hierboven op het bestand, dan op het potloodje ✏️, pas aan en klik op **Commit changes**.
+- **Aanpassen:** klik hierboven op het bestand, dan op het potloodje (Edit), pas aan en klik op **Commit changes**.
 - **Offline halen:** klik op het bestand, dan op de drie puntjes **…** rechtsboven en kies **Delete file**. Bevestig met **Commit changes**.
 
 ## Foto's en video's die we mogen gebruiken
@@ -47,23 +47,31 @@ date: 2026-12-15 14:30
 category: Geopolitics
 summary: One sentence that says what it is about.
 location: Brussels
+author:
 image:
 image_credit:
 video:
 ---
 The text goes here, in your own words. An empty line starts a new paragraph.
 
-## Subheading
+## Sources
 
-- a bullet point
-
-## How we verified
-
-- Primary sources: [Ministry of ...](https://www.example.com)
-- Checked against: [Newsroom](https://www.example.com)
+- Official: [Ministry of ...](https://www.example.com)
+- Also reported by: [Newsroom](https://www.example.com)
 ```
 
-Het laatste stuk **How we verified** (of **Sources**) staat op de site ingeklapt onderaan het artikel. Zo leest het artikel als ons eigen verhaal, en kan wie wil toch nagaan waarop het steunt.
+Bij `author:` mag je je naam zetten. Leeg laten geeft "By Globe Watch Now staff".
+
+Het laatste stuk **Sources** staat op de site ingeklapt onderaan het artikel. Zo leest het artikel als ons eigen verhaal, en kan wie wil toch nagaan waarop het steunt.
+
+## Zo leest het als door een mens geschreven
+
+- Eerste zin: wie, wat, waar, wanneer. Daarna de details. Korte alinea's.
+- Schrijf "said", niet "stated", "noted" of "highlighted".
+- Niet gebruiken: emoji's, gedachtestreepjes (—), vetgedrukte woorden in de tekst, opsommingen en tussentitels in een kort stuk.
+- Typische AI-woorden schrappen: *amid, underscores, a stark reminder, pivotal, crucial, landscape, navigate, moreover, furthermore, in the wake of, remains to be seen*. De site waarschuwt bij het bouwen als ze er nog in staan.
+- Niet eindigen met een samenvatting of een "les". Eindig met het laatste feit of wat er nu gebeurt.
+- Titel in gewone zinsletters (alleen de eerste letter en namen met hoofdletter), zonder dubbelpunt.
 
 ## Controle vóór je publiceert
 

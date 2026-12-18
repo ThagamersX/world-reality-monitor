@@ -248,7 +248,7 @@ def build_event(members: list[dict]) -> dict:
     # A ready-to-post one-liner with attribution, the fastest (and free) way to be first.
     flash = ""
     if headline_lead.get("reliability_tier") in ("A", "B"):
-        flash = f"⚡ {headline_lead.get('publisher') or headline_lead.get('source_name')} reports: {headline_lead['title']}"
+        flash = f"{headline_lead.get('publisher') or headline_lead.get('source_name')} reports: {headline_lead['title']}"
         if n_orig < 2:
             flash += " (not yet independently confirmed)"
 
