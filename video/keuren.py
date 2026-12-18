@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 import shutil
 import sys
 import webbrowser
@@ -157,8 +158,16 @@ def page(state: str, msg: str = "") -> str:
   <audio controls class=preview style="display:none;width:100%;margin-top:8px"></audio>
   <button class=grey type=button style="display:none" onclick="recSend(this)">Gebruik deze opname</button>
  </details>"""
+        add_link = "" if state != "te_keuren" else f"""
+ <details class=rec><summary>Beeld toevoegen (link van X, Telegram of Bluesky)</summary>
+  <p class=meta>Plak de link van een post met een video of foto van DIT nieuws. Die komt vooraan in de video,
+  met de naam van de maker in beeld. Controleer zelf of het beeld echt van deze gebeurtenis is.</p>
+  <form method=post action="/actie"><input type=hidden name=lijst value="{state}"><input type=hidden name=map value="{e(p.name)}">
+  <input type=hidden name=actie value=beeld><input name=link type=url required placeholder="https://x.com/.../status/..." style="width:100%;padding:8px;margin-bottom:8px">
+  <button class=ok type=submit>Toevoegen en video opnieuw maken</button></form>
+ </details>"""
         status_line = ('<div class=busy>Bezig met je stem in de video te zetten...</div>' if busy else
-                       (f'<div class=warn>Opname mislukt: {e(err)}</div>' if err else ""))
+                       (f'<div class=warn>Mislukt: {e(err)}</div>' if err else ""))
         cards.append(f"""
 <div class=card>
  <video controls preload=metadata poster="/bestand/{state}/{n}/voorbeeld.jpg?v={int((p / 'video.mp4').stat().st_mtime) if (p / 'video.mp4').exists() else 0}" src="/bestand/{state}/{n}/video.mp4?v={int((p / 'video.mp4').stat().st_mtime) if (p / 'video.mp4').exists() else 0}"></video>
@@ -169,6 +178,7 @@ def page(state: str, msg: str = "") -> str:
   <input type=hidden name=lijst value="{state}"><input type=hidden name=map value="{e(p.name)}">
   {buttons}
  </form>{record}
+ {add_link}
  <details {'open' if state == 'goedgekeurd' else ''}><summary>Tekst om te posten, bronnen en beelden</summary>
   <p><b>YouTube-titel</b> <button class=copy onclick="cp('yt{i}')">Kopieer</button></p><pre id=yt{i}>{e(info.get('youtube_title', '')[:95])}</pre>
   <p><b>Beschrijving</b> <button class=copy onclick="cp('ds{i}')">Kopieer</button></p><pre id=ds{i}>{e(info.get('description', ''))}</pre>
@@ -193,16 +203,32 @@ MAX_RECORDING = 40 * 1024 * 1024
 TAGS = {"source": "uit de bron (auteursrecht bij de maker)", "event": "van de gebeurtenis, vrij te gebruiken"}
 
 
-def start_rerender(folder: Path) -> None:
-    """Puts your recording in the video, in the background (the page refreshes until it is done)."""
+LINK_OK = re.compile(r"^https://(?:(?:www\.|mobile\.)?(?:x|twitter)\.com/\w+/status/\d+"
+                     r"|t\.me/\w+/\d+|bsky\.app/profile/[^/\s]+/post/\w+)[^\s<>\"']*$")
+
+
+def _with_recording(folder: Path) -> None:
+    import maak_videos
+    maak_videos.rerender_with_recording(folder, folder / "eigen_stem_opname.webm")
+
+
+def _with_link(url: str):
+    def run(folder: Path) -> None:
+        import maak_videos
+        if not maak_videos.rerender_with_link(folder, url):
+            raise RuntimeError("geen bruikbare video of foto gevonden in die link (of hij staat er al in)")
+    return run
+
+
+def start_rerender(folder: Path, job=_with_recording) -> None:
+    """Redraws the video in the background (the page refreshes until it is done)."""
     import threading
     (folder / ".bezig").write_text("1", encoding="utf-8")
 
     def work():
         info_path = folder / "info.json"
         try:
-            import maak_videos
-            maak_videos.rerender_with_recording(folder, folder / "eigen_stem_opname.webm")
+            job(folder)
             info = read_info(folder)
             info.pop("opname_fout", None)
         except Exception as exc:  # noqa: BLE001
@@ -300,7 +326,17 @@ class Handler(BaseHTTPRequestHandler):
         action = form.get("actie", [""])[0]
         if state not in STATES:
             return self._send(400, b"Foute aanvraag.")
-        if action == "open":
+        if action == "beeld":
+            folder = find(state, name) if state == "te_keuren" else None
+            link = form.get("link", [""])[0].strip()
+            if not folder or not LINK_OK.match(link):
+                msg = "Die link kan ik niet gebruiken. Plak een link naar een post op X, Telegram (t.me) of Bluesky."
+            elif (folder / ".bezig").exists():
+                msg = "Deze video wordt al opnieuw gemaakt. Even wachten."
+            else:
+                start_rerender(folder, _with_link(link))
+                msg = "Beeld wordt opgehaald en de video opnieuw gemaakt (duurt ongeveer een minuut)."
+        elif action == "open":
             folder = find(state, name)
             if folder and os.name == "nt":
                 os.startfile(str(folder))  # noqa: S606 - opens Windows Explorer on that folder

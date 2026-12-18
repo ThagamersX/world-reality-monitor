@@ -71,6 +71,8 @@ class FakeInternet:
             "https://cdn.tg/photo.jpg": jpg((120, 60, 60)),
             "https://cdn.bsky.app/img/full.jpg": jpg((60, 60, 120)),
             "https://ichef.bbci.co.uk/x.jpg": jpg((100, 100, 100)),
+            "https://video.twimg.com/clip.mp4": clip.read_bytes(),
+            "https://pbs.twimg.com/media/p.jpg": jpg((130, 120, 90)),
         }
         self.asked = []
 
@@ -82,6 +84,13 @@ class FakeInternet:
             return b'<div class="tgme_widget_message_video_wrap"><video src="https://cdn.tg/clip.mp4" class="tgme_widget_message_video"></video></div>'
         if url.startswith("https://t.me/nexta_live/5?embed=1"):
             return b"<a class=\"tgme_widget_message_photo_wrap\" style=\"width:800px;background-image:url('https://cdn.tg/photo.jpg')\"></a>"
+        if url.startswith("https://api.fxtwitter.com/status/1870000000000000001"):
+            return json.dumps({"tweet": {"text": "Footage of the strike on the bridge this morning https://t.co/x",
+                                         "author": {"screen_name": "osint_watcher", "name": "OSINT Watcher"},
+                                         "media": {"videos": [{"url": "https://video.twimg.com/clip.mp4"}]}}}).encode()
+        if url.startswith("https://api.fxtwitter.com/status/1870000000000000002"):
+            return json.dumps({"tweet": {"text": "Smoke over Malatya", "author": {"screen_name": "local_reporter"},
+                                         "media": {"photos": [{"url": "https://pbs.twimg.com/media/p.jpg"}]}}}).encode()
         if url.startswith("https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread"):
             return json.dumps({"thread": {"post": {"embed": {"$type": "app.bsky.embed.images#view", "images": [
                 {"fullsize": "https://cdn.bsky.app/img/full.jpg"}]}}}}).encode()
@@ -152,6 +161,10 @@ def main() -> None:
         media._save_clip = lambda url, fetch=None: media._save(url, net(url), ".mp4")
         media.CACHE = tmp / "cache"
         english.translate = fake_ollama
+        english.analysis_lines = lambda title, facts: [
+            "This could slow down rescue work in the region if roads stay closed",
+            "Officials say 12 people were killed, which may rise",          # numbers of dead: dropped
+            "It is a disaster."]                                             # no hedge: dropped
         out = tmp / "output"
         maak_videos.OUT, maak_videos.TODO_DIR, maak_videos.MADE_FILE = out, out / "te_keuren", out / "gemaakt.json"
         maak_videos.MUSIC_DIR = tmp / "geen_muziek"
@@ -201,6 +214,20 @@ def main() -> None:
         media.USE_NEWS_PHOTOS = False
         assert "Photo: BBC" not in [m["credit"] for m in media.source_media(war, max_items=4)]
         media.USE_NEWS_PHOTOS = True
+        # X (Twitter): footage through FxTwitter, also when a lead only mentions the X link
+        xm = media.media_from_url("https://x.com/osint_watcher/status/1870000000000000001?s=20")
+        assert xm and xm[0]["kind"] == "video" and xm[0]["credit"] == "Video: @osint_watcher / X · unverified", xm
+        assert xm[0]["post"]["name"] == "OSINT Watcher" and xm[0]["post"]["platform"] == "X"
+        x_ev = {"leads": [{"url": "https://t.me/someone/1", "reliability_tier": "B",
+                           "text": "Look: https://twitter.com/local_reporter/status/1870000000000000002"}]}
+        assert [m["credit"] for m in media.source_media(x_ev)] == ["Photo: @local_reporter / X"]
+        assert sm[0].get("post", {}).get("platform") == "Telegram", sm[0].get("post")
+        card = render.post_card(xm[0]["post"])
+        assert card.width == render.W - 2 * render.SAFE_X and 120 < card.height < 300
+        # analysis captions get a tag on top; only hedged, harmless sentences pass
+        assert render.caption_image("x", analysis=True).height == render.caption_image("x").height + render.TAG_H
+        assert english.clean_analysis(["Iran could face more pressure", "They are guilty", "Prices will rise"]) == \
+            ["Iran could face more pressure."]
         # the real clip saver keeps at most CLIP_SECONDS of someone else's video
         long_src = tmp / "long.mp4"
         subprocess.run([render.ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25",
@@ -228,6 +255,13 @@ def main() -> None:
         assert info["kind"] == "ai" and info["status"] == "te_keuren"
         assert info["title"] == "Strong 6.1 earthquake hits eastern Turkey", info["title"]   # no emoji / BREAKING
         assert info["lines"][-1] == "Follow Globe Watch Now for checked updates.", info["lines"][-1]
+        assert info["lines"][-2] == ("Our analysis, not confirmed: This could slow down rescue work in the region if "
+                                     "roads stay closed."), info["lines"][-2]
+        job = json.loads((v / "render.json").read_text(encoding="utf-8"))
+        assert job["analysis"] == [4] and len(job["spans"]) == 6 and (v / "stem.wav").exists()
+        caps = maak_videos.captions_for(job["lines"], [tuple(x) for x in job["spans"]], job["analysis"])
+        assert [c[2] for c in caps if c[4]] == [job["lines"][4][len(english.ANALYSIS_LEAD):]], caps
+        assert "own analysis" in info["description"]
         assert info["hashtags"] == ["#GlobeWatchNow", "#Turkey", "#earthquake", "#breakingnews"], info["hashtags"]
         labels = [(m["label"], m["title"]) for m in info["media"]]
         assert labels[0] == ("event", "USGS ShakeMap"), labels                  # the quake's own ShakeMap first
@@ -285,7 +319,7 @@ def main() -> None:
         # --- 6. own voice: a recording with pauses replaces the computer voice ----------------------
         rec = tmp / "opname.wav"
         parts = []
-        for i, d in enumerate([1.4, 2.6, 1.2, 1.6, 1.0]):           # 5 sentences with 0.6 s pauses
+        for i, d in enumerate([1.4, 2.6, 1.2, 1.6, 1.4, 1.0]):      # 6 sentences with 0.6 s pauses
             parts += [f"sine=frequency={300 + 40 * i}:duration={d}", "anullsrc=r=44100:cl=mono"]
         inputs = []
         for j, p in enumerate(parts):
@@ -296,13 +330,23 @@ def main() -> None:
                         + "".join(f"[a{k}]" for k in range(n)) + f"concat=n={n}:v=0:a=1[o]", "-map", "[o]", str(rec)],
                        check=True)
         dur = maak_videos.rerender_with_recording(v, rec)
-        assert abs(dur - (0.35 + 7.8 + 4 * 0.6 + 2.0)) < 1.0, dur
+        assert abs(dur - (0.35 + 9.2 + 5 * 0.6 + 2.0)) < 1.0, dur
         info2 = json.loads((v / "info.json").read_text(encoding="utf-8"))
         assert info2["voice"] == "eigen stem"
         pauses = tts.speech_pauses(v / "eigen_stem.wav", render.ffmpeg_exe())
         spans = tts.align_lines(info2["lines"], pauses, 0.35, dur - 2.0)
-        expected = [0.35, 0.35 + 1.4 + 0.3, 0.35 + 4.6 + 0.3, 0.35 + 6.4 + 0.3, 0.35 + 8.6 + 0.3]
+        expected = [0.35] + [0.35 + e + 0.3 for e in (1.4, 4.6, 6.4, 8.6, 10.6)]
+        assert len(spans) == 6
         assert all(abs(s[0] - e) < 0.45 for s, e in zip(spans, expected)), (spans, expected)
+
+        # pasted link: the X clip goes first, the voice (own recording) stays
+        added = maak_videos.rerender_with_link(v, "https://x.com/osint_watcher/status/1870000000000000001")
+        assert added and json.loads((v / "render.json").read_text(encoding="utf-8"))["media"][0]["page"].endswith("1870000000000000001")
+        assert json.loads((v / "info.json").read_text(encoding="utf-8"))["media"][0]["credit"].startswith("Video: @osint_watcher")
+        assert abs(probe_seconds(v / "video.mp4") - dur) < 0.6
+        assert maak_videos.rerender_with_link(v, "https://x.com/osint_watcher/status/1870000000000000001") == []
+        assert keuren.LINK_OK.match("https://x.com/a_b/status/123?s=20") and keuren.LINK_OK.match("https://t.me/abc/5")
+        assert not keuren.LINK_OK.match("http://127.0.0.1:8090/x") and not keuren.LINK_OK.match("https://evil.com/x.com/a/status/1")
 
         # --- 7. review screen -----------------------------------------------------------------------
         assert keuren.move("te_keuren", "../../etc", "goedkeuren") == "Niet gevonden."
@@ -310,7 +354,7 @@ def main() -> None:
         assert keuren.move("te_keuren", v.name, "goedkeuren").startswith("Even wachten")
         (v / ".bezig").unlink()
         html = keuren.page("te_keuren")
-        assert "Zelf inspreken" in html and "van de gebeurtenis" in html
+        assert "Zelf inspreken" in html and "van de gebeurtenis" in html and "Beeld toevoegen" in html
         assert keuren.move("te_keuren", v.name, "goedkeuren").startswith("Goedgekeurd")
         moved = out / "goedgekeurd" / v.name
         assert moved.exists() and json.loads((moved / "info.json").read_text(encoding="utf-8"))["status"] == "goedgekeurd"

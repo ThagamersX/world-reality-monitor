@@ -17,6 +17,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 from functools import lru_cache
@@ -295,22 +296,62 @@ def title_layer(kicker: str, kicker_colour, headline: str) -> Image.Image:
 SOURCES_H = 56
 
 
-def caption_image(text: str, sources: str | None = None) -> Image.Image:
-    """Sentence caption in a quiet dark box (lower third)."""
+ANALYSIS_TAG = "ANALYSIS  ·  NOT CONFIRMED"
+TAG_H = 52
+
+
+def caption_image(text: str, sources: str | None = None, analysis: bool = False) -> Image.Image:
+    """Sentence caption in a quiet dark box (lower third). Analysis lines get an amber bar and tag on top,
+    so nobody mistakes a guess for a fact."""
     f = font(50, bold=False)
     lines = wrap(text, f, TEXT_W - 52, 4)
     lh = 64
     box_h = 36 + lh * len(lines)
+    top = TAG_H if analysis else 0
     width = int(max(f.getlength(l) for l in lines)) + 52
-    img = Image.new("RGBA", (W, box_h + (SOURCES_H if sources else 0)), (0, 0, 0, 0))
+    img = Image.new("RGBA", (W, top + box_h + (SOURCES_H if sources else 0)), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([SAFE_X - 4, 0, SAFE_X - 4 + width, box_h], radius=14, fill=(5, 8, 12, 205))
+    if analysis:
+        tf = font(24)
+        tw = int(tf.getlength(ANALYSIS_TAG) + 2.0 * len(ANALYSIS_TAG)) + 28
+        d.rounded_rectangle([SAFE_X - 4, 0, SAFE_X - 4 + tw, TAG_H - 10], radius=8, fill=AMBER + (235,))
+        _tracked(d, (SAFE_X + 10, 8), ANALYSIS_TAG, tf, (12, 14, 18), 2.0)
+    d.rounded_rectangle([SAFE_X - 4, top, SAFE_X - 4 + width, top + box_h], radius=14, fill=(5, 8, 12, 205))
+    if analysis:
+        d.rectangle([SAFE_X - 4, top + 10, SAFE_X + 3, top + box_h - 10], fill=AMBER + (255,))
     for i, line in enumerate(lines):
-        d.text((SAFE_X + 22, 16 + i * lh), line, font=f, fill=TEXT)
+        d.text((SAFE_X + 22, top + 16 + i * lh), line, font=f, fill=(255, 236, 200) if analysis else TEXT)
     if sources:
         sf = font(25, bold=False)
-        _shadow_text(img, (SAFE_X, box_h + 18), wrap(sources, sf, TEXT_W, 1)[0], sf, MUTED, blur=4)
+        _shadow_text(img, (SAFE_X, top + box_h + 18), wrap(sources, sf, TEXT_W, 1)[0], sf, MUTED, blur=4)
     return img
+
+
+POST_IN, POST_OUT = 0.25, 3.2
+
+
+def post_card(post: dict) -> Image.Image:
+    """The post the footage comes from, as a small card (name, @handle · platform, first words of the text).
+    This is how news channels show "this is what is circulating online"."""
+    nf, hf, bf = font(34), font(26, bold=False), font(32, bold=False)
+    text = " ".join((post.get("text") or "").split())
+    text = re.sub(r"https?://\S+", "", text).strip()
+    body = wrap(text, bf, W - 2 * SAFE_X - 64, 3) if text else []
+    if body and len(" ".join(body)) < len(text):
+        body[-1] = body[-1].rstrip(" .,") + "…"
+    h = 128 + 44 * len(body) + (14 if body else 0)
+    card = Image.new("RGBA", (W - 2 * SAFE_X, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(card)
+    d.rounded_rectangle([0, 0, card.width - 1, h - 1], radius=22, fill=(16, 20, 26, 232), outline=(60, 70, 80, 255))
+    initials = "".join(w[0] for w in (post.get("name") or "?").split()[:2]).upper() or "?"
+    d.ellipse([28, 26, 100, 98], fill=(52, 62, 74, 255))
+    d.text((64, 62), initials, font=font(30), fill=TEXT, anchor="mm")
+    d.text((120, 26), wrap(post.get("name") or "", nf, card.width - 160, 1)[0], font=nf, fill=WHITE)
+    handle = f"{post.get('handle', '')}  ·  {post.get('platform', '')}".strip(" ·")
+    d.text((120, 68), wrap(handle, hf, card.width - 160, 1)[0], font=hf, fill=MUTED)
+    for i, line in enumerate(body):
+        d.text((32, 124 + i * 44), line, font=bf, fill=TEXT)
+    return card
 
 
 def outro_card() -> Image.Image:
@@ -495,6 +536,16 @@ def render(spec: dict, audio: Path, captions: list[tuple[float, float, str, bool
     inset = locator_inset(loc, spec.get("place_label")) if loc else None
     outro = outro_card()
     caption_imgs: dict[tuple, Image.Image] = {}
+    post_cards: dict[int, Image.Image | None] = {}
+
+    def post_layer(k: int):
+        if k not in post_cards:
+            item = scenes[k].get("media") or {}
+            try:
+                post_cards[k] = post_card(item["post"]) if item.get("post") else None
+            except Exception:  # noqa: BLE001 - a card is a nice extra, never a reason to fail
+                post_cards[k] = None
+        return post_cards[k]
     prepared: dict[int, tuple] = {}
 
     def prepare(k: int):
@@ -580,12 +631,13 @@ def render(spec: dict, audio: Path, captions: list[tuple[float, float, str, bool
                     if inset is not None and kind != "map":
                         frame.alpha_composite(inset, (W - SAFE_X - inset.width, 140))
                 else:
-                    for start, end, text, last in captions:
+                    for start, end, text, last, *rest in captions:
                         if start <= t < end:
                             src = spec.get("sources") if last else None
-                            key = (text, bool(src))
+                            ana = bool(rest and rest[0])
+                            key = (text, bool(src), ana)
                             if key not in caption_imgs:
-                                caption_imgs[key] = caption_image(text, src)
+                                caption_imgs[key] = caption_image(text, src, ana)
                             ci = caption_imgs[key]
                             a = _ease((t - start) / 0.14)
                             if a < 1:
@@ -594,6 +646,14 @@ def render(spec: dict, audio: Path, captions: list[tuple[float, float, str, bool
                             top = CAPTION_BOTTOM - (ci.height - (SOURCES_H if src else 0))
                             frame.alpha_composite(ci, (0, top))
                             break
+                pc = post_layer(k) if kind in ("video", "photo") else None
+                local = t - scenes[k]["start"]
+                if pc is not None and POST_IN <= local < POST_OUT:
+                    a = min(_ease((local - POST_IN) / 0.3), _ease((POST_OUT - local) / 0.3))
+                    if a < 1:
+                        pc = pc.copy()
+                        pc.putalpha(pc.getchannel("A").point(lambda v, a=a: int(v * a)))
+                    frame.alpha_composite(pc, (SAFE_X, 220 + (inset.height + 20 if k == 0 and inset is not None else 0)))
                 if t >= content_end:                       # fade to the end card
                     frame = Image.blend(frame, outro, _ease((t - content_end) / 0.3))
             rgb = frame.convert("RGB")

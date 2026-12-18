@@ -20,6 +20,7 @@ import hashlib
 import importlib.util
 import json
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -98,7 +99,7 @@ def template_script(ev: dict, srcs: list[dict], strong: list[str]) -> dict:
     }
 
 
-def build_script(ev: dict, translator=None) -> dict:
+def build_script(ev: dict, translator=None, analyst=None) -> dict:
     """What the voice says (in English), and the texts to post."""
     srcs = sources_of(ev)
     strong = [s["name"] for s in srcs if s["tier"] in ("A", "B")][:3]
@@ -115,9 +116,27 @@ def build_script(ev: dict, translator=None) -> dict:
         else:
             print("[INFO] Engelse sjabloontekst gebruikt in plaats van de AI-tekst.")
     sc = sc or template_script(ev, srcs, strong)
+    add_analysis(sc, analyst)
     sc["sources"] = srcs
     sc["source_names"] = ", ".join(strong or [s["name"] for s in srcs[:3]])
     return sc
+
+
+def add_analysis(sc: dict, analyst=None) -> None:
+    """Adds 1-2 clearly marked analysis sentences (what this could mean) just before the closing line.
+    The voice says "Our analysis, not confirmed" and the captions get an ANALYSIS tag."""
+    lines = sc["lines"]
+    cta = 1 if lines and "follow globe watch now" in lines[-1].lower() else 0
+    facts = lines[:len(lines) - cta]
+    extra = english.clean_analysis((analyst or english.analysis_lines)(sc["title"], facts))
+    sc["analysis"] = []
+    if not extra:
+        return
+    extra = [tidy(x) for x in extra]
+    extra[0] = english.ANALYSIS_LEAD + extra[0]
+    at = len(facts)
+    sc["lines"] = facts + extra + lines[len(facts):]
+    sc["analysis"] = list(range(at, at + len(extra)))
 
 
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
@@ -150,6 +169,8 @@ def description_text(sc: dict, media: list[dict]) -> str:
     src = "\n".join(f"{s['name']}: {s['url']}" for s in sc["sources"])
     pics = "\n".join(f"{m['credit']}: {m['page']}" for m in media)
     out = sc["description"].strip()
+    if sc.get("analysis"):
+        out += "\n\nPart of this video is our own analysis (marked ANALYSIS on screen). It is not confirmed fact."
     out += f"\n\nSources:\n{src}"
     if pics:
         out += f"\n\nImages:\n{pics}"
@@ -182,6 +203,9 @@ Description:
 [ ] Beelden passen bij het nieuws en tonen niets kwetsends ("File photo" = archiefbeeld)
 [ ] Beelden uit de bronnen (Telegram, Bluesky, nieuwssites): zijn ze echt van DIT nieuws, niet oud of van
     elders? Geen doden of gewonden in beeld? De naam van de maker staat in beeld en in de beschrijving.
+[ ] Analyse-zinnen (geel ANALYSIS-label): klinkt het als een mogelijkheid en niet als een feit? Niemand
+    beschuldigd? Twijfel je, maak de video dan opnieuw zonder analyse (zet WRM_ANALYSE=0).
+[ ] Beelden van X: past de post echt bij dit nieuws (X-video's worden vaak hergebruikt van oudere gebeurtenissen)?
 [ ] Fotocredits staan in de beschrijving (verplicht bij CC BY)
 [ ] Computerstem gebruikt? Vul dan eerlijk het AI-label in (YouTube: "Altered or synthetic content",
     TikTok: "AI-generated content"). Met je eigen stem is dat meestal niet nodig.
@@ -222,15 +246,19 @@ def pick_music() -> Path | None:
     return random.choice(tracks)
 
 
-def captions_for(lines: list[str], spans: list[tuple[float, float]]) -> list[tuple[float, float, str, bool]]:
+def captions_for(lines: list[str], spans: list[tuple[float, float]], analysis=()) -> list[tuple]:
+    """(start, end, text, is_last_sentence, is_analysis) per caption."""
     caps = []
+    analysis = set(analysis or ())
     for idx, ((start, end), line) in enumerate(zip(spans, lines)):
+        if idx in analysis and line.startswith(english.ANALYSIS_LEAD):
+            line = line[len(english.ANALYSIS_LEAD):]          # the on-screen tag already says it
         pieces = render.split_caption(tts.clean_for_speech(line))
         total = sum(len(x) for x in pieces) or 1
         t = start
         for piece in pieces:
             dur = (end - start) * len(piece) / total
-            caps.append((t, t + dur + (0.25 if piece is pieces[-1] else 0), piece, idx == len(lines) - 1))
+            caps.append((t, t + dur + (0.25 if piece is pieces[-1] else 0), piece, idx == len(lines) - 1, idx in analysis))
             t += dur
     return caps
 
@@ -242,9 +270,42 @@ def render_job(job: dict, audio: Path, spans: list[tuple[float, float]], folder:
     spec = dict(job["spec"], duration=duration, scenes=render.plan_scenes(spans, media, duration))
     music = Path(job["music"]) if job.get("music") else None
     tmp_out = folder / "video_nieuw.mp4"
-    render.render(spec, audio, captions_for(job["lines"], spans), tmp_out, thumb=folder / "voorbeeld.jpg", music=music)
+    render.render(spec, audio, captions_for(job["lines"], spans, job.get("analysis")), tmp_out, thumb=folder / "voorbeeld.jpg", music=music)
     tmp_out.replace(folder / "video.mp4")
     return duration
+
+
+def save_voice(folder: Path, job: dict, audio: Path, spans) -> None:
+    """Keeps the voice track and its timing, so the video can be redrawn later (e.g. with an extra clip)."""
+    if audio.resolve() != (folder / audio.name).resolve():
+        shutil.copyfile(audio, folder / "stem.wav")
+        audio = folder / "stem.wav"
+    job["audio"] = audio.name
+    job["spans"] = [list(s) for s in spans]
+    (folder / "render.json").write_text(json.dumps(job, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def rerender_with_link(folder: Path, url: str) -> list[dict]:
+    """Puts footage from a pasted link (X, Telegram, Bluesky) first in the video and redraws it.
+    Returns the new media items (empty = nothing usable found, the video stays as it was)."""
+    job = json.loads((folder / "render.json").read_text(encoding="utf-8"))
+    if not job.get("spans") or not (folder / job.get("audio", "stem.wav")).exists():
+        raise RuntimeError("Deze video is gemaakt met een oudere versie; maak hem opnieuw (MAAK_VIDEOS.bat --opnieuw).")
+    new = media_mod.media_from_url(url)
+    if not new:
+        return []
+    known = {m.get("page") for m in job["media"]}
+    new = [m for m in new if m.get("page") not in known]
+    if not new:
+        return []
+    job["media"] = new + job["media"]
+    (folder / "render.json").write_text(json.dumps(job, ensure_ascii=False, indent=1), encoding="utf-8")
+    render_job(job, folder / job["audio"], [tuple(s) for s in job["spans"]], folder)
+    info = json.loads((folder / "info.json").read_text(encoding="utf-8"))
+    info["media"] = [{k: m.get(k, "") for k in ("kind", "label", "title", "page", "credit", "license")}
+                     for m in job["media"]]
+    (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return new
 
 
 def rerender_with_recording(folder: Path, recording: Path) -> float:
@@ -257,6 +318,7 @@ def rerender_with_recording(folder: Path, recording: Path) -> float:
     speech_end = total - tail
     spans = tts.align_lines(job["lines"], tts.speech_pauses(wav, ff), lead, speech_end)
     duration = render_job(job, wav, spans, folder)
+    save_voice(folder, job, wav, spans)
     info = json.loads((folder / "info.json").read_text(encoding="utf-8"))
     info.update(voice="eigen stem", seconds=round(duration, 1))
     (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -278,6 +340,7 @@ def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path, wit
             place = f"{place} (approx.)"
     job = {
         "lines": sc["lines"],
+        "analysis": sc.get("analysis", []),
         "spec": {"title": sc["title"], "kicker": kicker_for(ev, loc), "status": ev.get("verification_status", ""),
                  "level": ev.get("publication_level"), "sources": "Sources: " + sc["source_names"],
                  "place_label": place, "loc": loc},
@@ -295,6 +358,7 @@ def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path, wit
         audio = tmp / "voice.wav"
         spans = tts.join_wavs(parts, audio, sc["lines"])
         duration = render_job(job, audio, spans, folder)
+        save_voice(folder, job, audio, spans)
     (folder / "TE_POSTEN.txt").write_text(posting_text(ev, sc, media), encoding="utf-8")
     info = {
         "key": event_key(ev), "status": "te_keuren", "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),

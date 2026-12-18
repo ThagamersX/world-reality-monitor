@@ -41,6 +41,23 @@ rustig voor met een kleine pauze na elke zin, klik **Stop**, luister, en klik **
 Na ongeveer een minuut staat de video er opnieuw, met jouw stem en de ondertitels op jouw tempo.
 Tip: een headset of oortjes met microfoon in een stille kamer klinkt het best.
 
+## Beelden van X en zelf een link toevoegen
+
+- Noemt een bron een post op X (Twitter), dan haalt de video-maker die video of foto op via FxTwitter
+  (gratis, geen X-account nodig). Bovenaan in beeld staat dan `Video: @naam / X`, en de eerste seconden
+  verschijnt een kaartje met de post (naam, @naam en de eerste woorden), zoals nieuwskanalen dat doen.
+- Zelf iets gevonden? Klik in het keurscherm op **Beeld toevoegen**, plak de link van de post op X,
+  Telegram of Bluesky en klik op de knop. Het beeld komt vooraan en de video wordt opnieuw gemaakt
+  (je stem blijft dezelfde).
+- Video's op X worden vaak hergebruikt van oudere gebeurtenissen. Kijk altijd of het beeld echt bij dit nieuws hoort.
+
+## Analyse (gemarkeerd)
+
+Na de feiten zegt de stem 1 of 2 zinnen eigen analyse: wat dit zou kunnen betekenen. De stem begint met
+"Our analysis, not confirmed" en in beeld staat een geel label **ANALYSIS · NOT CONFIRMED**. De AI op je
+eigen pc schrijft ze; zinnen zonder "could/may/might/if" en zinnen over doden, schuld of complotten worden
+automatisch weggegooid. Wil je geen analyse? Zet `set WRM_ANALYSE=0` in VIDEOS_AUTOMATISCH.bat.
+
 ## Eenmalig installeren
 
 1. Zorg dat de scanner al eens gedraaid heeft (`START_LOKAAL.bat`).

@@ -403,6 +403,10 @@ def commons_media(ev: dict, loc: dict | None, max_photos: int = 3, want_video: b
 # 0. Footage and photos from the sources (Telegram, Bluesky, news articles)
 # ---------------------------------------------------------------------------
 _TG_VIDEO = re.compile(r'<video[^>]+src="([^"]+)"')
+_TG_TEXT = re.compile(r'class="tgme_widget_message_text[^"]*"[^>]*>(.*?)</div>', re.S)
+_TG_OWNER = re.compile(r'class="tgme_widget_message_owner_name"[^>]*>(?:<span[^>]*>)?(.*?)<', re.S)
+X_STATUS = re.compile(r"https?://(?:www\.|mobile\.)?(?:x|twitter)\.com/(\w+)/status/(\d+)")
+FXTWITTER = "https://api.fxtwitter.com/status/{id}"
 _TG_PHOTO = re.compile(r"tgme_widget_message_photo_wrap[^>]+background-image:url\('([^']+)'\)")
 BSKY_THREAD = "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?"
 
@@ -458,9 +462,13 @@ def telegram_media(lead: dict, fetch=None) -> list[dict]:
             data = _get(img, fetch)
             if picture_ok(data, 400):
                 out.append({"kind": "photo", "path": str(_save(img, data, ".jpg"))})
+    t = _TG_TEXT.search(page)
+    owner = _TG_OWNER.search(page)
+    post = {"name": _plain(owner.group(1)) if owner else m.group(1), "handle": "@" + m.group(1), "platform": "Telegram",
+            "text": _plain(t.group(1).replace("<br/>", " ").replace("<br>", " ")) if t else lead.get("title", "")}
     for o in out:
         o.update(label="source", title=lead.get("title", "")[:80], page=lead.get("url", ""), license="bron",
-                 credit=_credit_for(lead, o["kind"], "Telegram"))
+                 credit=_credit_for(lead, o["kind"], "Telegram"), post=post)
     return out
 
 
@@ -470,7 +478,9 @@ def bluesky_media(lead: dict, fetch=None) -> list[dict]:
         return []
     uri = f"at://{m.group(1)}/app.bsky.feed.post/{m.group(2)}"
     data = _get_json(BSKY_THREAD + urlencode({"uri": uri, "depth": 0, "parentHeight": 0}), fetch)
-    embed = (((data.get("thread") or {}).get("post") or {}).get("embed") or {})
+    bpost = ((data.get("thread") or {}).get("post") or {})
+    embed = bpost.get("embed") or {}
+    author = bpost.get("author") or {}
     if "recordWithMedia" in embed.get("$type", ""):
         embed = embed.get("media") or {}
     out = []
@@ -484,9 +494,69 @@ def bluesky_media(lead: dict, fetch=None) -> list[dict]:
             b = _get(url, fetch)
             if picture_ok(b, 400):
                 out.append({"kind": "photo", "path": str(_save(url, b, ".jpg"))})
+    post = {"name": author.get("displayName") or m.group(1), "handle": "@" + (author.get("handle") or m.group(1)),
+            "platform": "Bluesky", "text": ((bpost.get("record") or {}).get("text") or lead.get("title", ""))}
     for o in out:
         o.update(label="source", title=lead.get("title", "")[:80], page=lead.get("url", ""), license="bron",
-                 credit=_credit_for(lead, o["kind"], "Bluesky"))
+                 credit=_credit_for(lead, o["kind"], "Bluesky"), post=post)
+    return out
+
+
+def x_media(url: str, fetch=None, tier: str = "C") -> list[dict]:
+    """Video or photos of a post on X (Twitter), through the public FxTwitter API (no X account needed)."""
+    m = X_STATUS.search(url)
+    if not m:
+        return []
+    tw = (_get_json(FXTWITTER.format(id=m.group(2)), fetch).get("tweet") or {})
+    au = tw.get("author") or {}
+    handle = au.get("screen_name") or m.group(1)
+    med = tw.get("media") or {}
+    out = []
+    for v in (med.get("videos") or [])[:1]:
+        clip = _save_clip(v.get("url", ""), fetch) if v.get("url") else None
+        if clip:
+            out.append({"kind": "video", "path": str(clip), "start": 0.0})
+    if not out:
+        for ph in (med.get("photos") or [])[:2]:
+            b = _get(ph["url"], fetch)
+            if picture_ok(b, 400):
+                out.append({"kind": "photo", "path": str(_save(ph["url"], b, ".jpg"))})
+    post = {"name": au.get("name") or handle, "handle": "@" + handle, "platform": "X", "text": tw.get("text", ""),
+            "when": tw.get("created_at", "")}
+    page = f"https://x.com/{handle}/status/{m.group(2)}"
+    for o in out:
+        label = "Video" if o["kind"] == "video" else "Photo"
+        o.update(label="source", title=(tw.get("text") or "")[:80], page=page, license="bron", post=post,
+                 credit=f"{label}: @{handle} / X" + (" · unverified" if tier in ("C", "D") else ""))
+    return out
+
+
+def media_from_url(url: str, fetch=None) -> list[dict]:
+    """Footage from a link you paste yourself (X, Telegram, Bluesky). Shown as unverified until you check it."""
+    url = url.strip()
+    if X_STATUS.search(url):
+        return x_media(url, fetch)
+    lead = {"url": url, "has_media": True, "reliability_tier": "C"}
+    m = re.match(r"https://t\.me/(\w+)/\d+", url)
+    if m:
+        lead["account"] = m.group(1)
+        return telegram_media(lead, fetch)
+    m = re.match(r"https://bsky\.app/profile/([^/]+)/post/", url)
+    if m:
+        lead["account"] = m.group(1)
+        return bluesky_media(lead, fetch)
+    return []
+
+
+def x_links(ev: dict) -> list[tuple[str, str]]:
+    """Links to X posts mentioned in the leads (e.g. a Telegram post quoting a tweet)."""
+    out, seen = [], set()
+    for l in ev.get("leads", []):
+        for field in ("url", "linked_url", "title", "text"):
+            for m in X_STATUS.finditer(str(l.get(field) or "")):
+                if m.group(2) not in seen:
+                    seen.add(m.group(2))
+                    out.append((m.group(0), l.get("reliability_tier", "C")))
     return out
 
 
@@ -529,6 +599,16 @@ def source_media(ev: dict, max_items: int = 3, fetch=None) -> list[dict]:
             if f["path"] not in seen:
                 seen.add(f["path"])
                 out.append(f)
+    for url, tier in x_links(ev):                         # posts on X that the sources point to
+        if len(out) >= max_items:
+            break
+        try:
+            for f in x_media(url, fetch, tier):
+                if f["path"] not in seen:
+                    seen.add(f["path"])
+                    out.append(f)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] Beeld van X niet opgehaald ({type(exc).__name__}).")
     out.sort(key=lambda m: m["kind"] != "video")            # stable: videos first
     return out[:max_items]
 

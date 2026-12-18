@@ -9,6 +9,7 @@ If Ollama is not running, the caller falls back to an English template built fro
 from __future__ import annotations
 
 import json
+import re
 import os
 from urllib.request import Request, urlopen
 
@@ -120,3 +121,61 @@ def translate(article: dict, url: str = OLLAMA_URL, model: str = OLLAMA_MODEL, p
         return None
     out["voice_over"] = lines[:10]
     return out
+
+
+# --- Analysis: a few clearly marked "what could this mean" lines --------------------------------------------------
+ANALYSIS_SYSTEM = """You are the analyst of Globe Watch Now, a neutral world news channel.
+You get the facts of one news story. Write at most 3 short spoken sentences of ANALYSIS: what this could mean,
+why it may matter, or what to watch next. Rules:
+- every sentence must be clearly hedged (could, may, might, possibly, if, would);
+- use only the facts given; invent no names, numbers, casualties, dates or quotes;
+- never accuse a person, group or country of a crime; no conspiracy theories;
+- neutral tone, plain English, no emoji, max 22 words per sentence.
+Answer as JSON."""
+ANALYSIS_SCHEMA = {"type": "object", "properties": {"analysis": {"type": "array", "items": {"type": "string"}}},
+                   "required": ["analysis"]}
+HEDGE = re.compile(r"\b(could|may|might|possibly|perhaps|if|would|likely|unclear|remains to be seen)\b", re.I)
+NO_GO = re.compile(r"\b(dead|died|killed|deaths?|casualt(y|ies)|wounded|injured|victims?|war crimes?|terroris[tm]s?|"
+                   r"genocide|guilty|murder(ed|s)?|conspiracy|cover[- ]?up|false flag|staged)\b", re.I)
+ANALYSIS_LEAD = "Our analysis, not confirmed: "
+USE_ANALYSIS = os.environ.get("WRM_ANALYSE", "1") != "0"
+
+
+def clean_analysis(lines) -> list[str]:
+    """Keeps only short, hedged, harmless analysis sentences."""
+    out = []
+    for l in lines or []:
+        if not isinstance(l, str):
+            continue
+        l = " ".join(l.split()).strip()
+        if not l or len(l.split()) > 28 or not HEDGE.search(l) or NO_GO.search(l):
+            continue
+        if not l.endswith((".", "?", "!")):
+            l += "."
+        out.append(l)
+    return out[:2]
+
+
+def analysis_lines(title: str, facts: list[str], url: str = OLLAMA_URL, model: str = OLLAMA_MODEL,
+                   post=None) -> list[str]:
+    """1-2 marked analysis sentences from the local AI. Empty when Ollama is off or nothing passes the checks."""
+    if not USE_ANALYSIS or not facts:
+        return []
+    body = json.dumps({
+        "model": model, "stream": False, "format": ANALYSIS_SCHEMA, "think": False,
+        "options": {"temperature": 0.3, "num_ctx": 4096},
+        "messages": [{"role": "system", "content": ANALYSIS_SYSTEM},
+                     {"role": "user", "content": json.dumps({"title": title, "facts": facts}, ensure_ascii=False)}],
+    }).encode("utf-8")
+    try:
+        if post:
+            data = post(url, body)
+        else:
+            req = Request(url, data=body, headers={"Content-Type": "application/json"})
+            with urlopen(req, timeout=TIMEOUT) as r:
+                data = json.loads(r.read().decode("utf-8"))
+        raw = json.loads(data["message"]["content"]).get("analysis")
+    except Exception as exc:  # noqa: BLE001 - analysis is optional
+        print(f"[INFO] Geen analyse-zinnen ({type(exc).__name__}); video zonder analysedeel.")
+        return []
+    return clean_analysis(rebrand(raw) if isinstance(raw, list) else [])
