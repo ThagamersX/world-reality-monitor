@@ -33,7 +33,7 @@ def jpg(colour, size=(1600, 1000), noise=True) -> bytes:
         from PIL import ImageDraw
         d = ImageDraw.Draw(im)
         for i in range(0, size[0], 40):
-            d.line([(i, 0), (i, size[1])], fill=(colour[0] // 2, colour[1] // 2, colour[2] // 2), width=8)
+            d.line([(i, 0), (i, size[1])], fill=(10, 10, 10), width=8)
     b = BytesIO()
     im.save(b, "JPEG")
     return b.getvalue()
@@ -67,6 +67,10 @@ class FakeInternet:
             "https://up/c.480p.webm": clip.read_bytes(),
             "https://usgs/intensity.jpg": jpg((200, 180, 120), (800, 900)),
             "https://www.nasa.gov/photo.jpg": jpg((90, 120, 60)),
+            "https://cdn.tg/clip.mp4": clip.read_bytes(),
+            "https://cdn.tg/photo.jpg": jpg((120, 60, 60)),
+            "https://cdn.bsky.app/img/full.jpg": jpg((60, 60, 120)),
+            "https://ichef.bbci.co.uk/x.jpg": jpg((100, 100, 100)),
         }
         self.asked = []
 
@@ -74,6 +78,13 @@ class FakeInternet:
         self.asked.append(url)
         if url in self.files:
             return self.files[url]
+        if url.startswith("https://t.me/kyivindependent_official/77?embed=1"):
+            return b'<div class="tgme_widget_message_video_wrap"><video src="https://cdn.tg/clip.mp4" class="tgme_widget_message_video"></video></div>'
+        if url.startswith("https://t.me/nexta_live/5?embed=1"):
+            return b"<a class=\"tgme_widget_message_photo_wrap\" style=\"width:800px;background-image:url('https://cdn.tg/photo.jpg')\"></a>"
+        if url.startswith("https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread"):
+            return json.dumps({"thread": {"post": {"embed": {"$type": "app.bsky.embed.images#view", "images": [
+                {"fullsize": "https://cdn.bsky.app/img/full.jpg"}]}}}}).encode()
         if "earthquake.usgs.gov/earthquakes/feed" in url:
             return json.dumps({"properties": {"products": {"shakemap": [{"contents": {
                 "download/intensity.jpg": {"url": "https://usgs/intensity.jpg"}}}]}}}).encode()
@@ -137,6 +148,8 @@ def main() -> None:
     try:
         net = FakeInternet(tmp)
         media._get = lambda url, fetch=None: net(url)
+        real_save_clip = media._save_clip
+        media._save_clip = lambda url, fetch=None: media._save(url, net(url), ".mp4")
         media.CACHE = tmp / "cache"
         english.translate = fake_ollama
         out = tmp / "output"
@@ -164,12 +177,45 @@ def main() -> None:
                               {"lat": -3.0, "lon": 120.0, "exact": True}, "wildfire")
         assert sat and "14 Dec 2026" in sat[0]["credit"], sat
         assert "Thermal_Anomalies" in [u for u in net.asked if "gibs" in u][-1]
-        # public-domain photo from a US government source is used; a newspaper photo is not
-        pd_ev = {"leads": [{"image": "https://www.nasa.gov/photo.jpg", "publisher": "NASA", "url": "https://nasa.gov/a"},
-                           {"image": "https://ichef.bbci.co.uk/x.jpg", "publisher": "BBC", "url": "https://bbc.com/b"}]}
+        # public-domain photo from a US government source
+        pd_ev = {"leads": [{"image": "https://www.nasa.gov/photo.jpg", "publisher": "NASA", "url": "https://nasa.gov/a"}]}
         assert [m["credit"] for m in media.public_domain_source_photos(pd_ev)] == ["Photo: NASA (US government, public domain)"]
-        assert [x["publisher"] for x in media.copyrighted_source_photos(pd_ev)] == ["BBC"]
-        assert not any("bbci" in u for u in net.asked), "a copyrighted photo was downloaded"
+
+        # footage and photos from the sources, with a credit; videos and trusted sources first
+        war = {"headline": "Strike on bridge", "leads": [
+            {"url": "https://bbc.com/b", "publisher": "BBC", "reliability_tier": "B", "image": "https://ichef.bbci.co.uk/x.jpg"},
+            {"url": "https://t.me/nexta_live/5", "account": "nexta_live", "publisher": "telegram:nexta_live",
+             "reliability_tier": "D", "has_media": True},
+            {"url": "https://bsky.app/profile/reuters.com/post/3abc", "account": "reuters.com", "publisher": "Reuters",
+             "reliability_tier": "B", "has_media": True},
+            {"url": "https://t.me/kyivindependent_official/77", "account": "kyivindependent_official",
+             "publisher": "Kyiv Independent", "reliability_tier": "B", "has_media": True, "has_video": True}]}
+        sm = media.source_media(war, max_items=4)
+        assert [m["credit"] for m in sm] == [
+            "Video: @kyivindependent_official / Telegram", "Photo: @reuters.com / Bluesky",
+            "Photo: @nexta_live / Telegram · unverified", "Photo: BBC"], [m["credit"] for m in sm]
+        assert all(m["label"] == "source" for m in sm)
+        media.USE_SOURCE_MEDIA = False
+        assert media.source_media(war) == [] and [x["publisher"] for x in media.copyrighted_source_photos(war)] == ["BBC"]
+        media.USE_SOURCE_MEDIA = True
+        media.USE_NEWS_PHOTOS = False
+        assert "Photo: BBC" not in [m["credit"] for m in media.source_media(war, max_items=4)]
+        media.USE_NEWS_PHOTOS = True
+        # the real clip saver keeps at most CLIP_SECONDS of someone else's video
+        long_src = tmp / "long.mp4"
+        subprocess.run([render.ffmpeg_exe(), "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=1280x720:rate=25",
+                        "-t", "25", "-pix_fmt", "yuv420p", str(long_src)], check=True)
+        kept = real_save_clip(str(long_src))
+        assert kept and abs(probe_seconds(kept) - media.CLIP_SECONDS) < 1.0, kept
+        # a short video with the (landscape) clip as first shot, with its credit box
+        plan = render.plan_scenes([(0.35, 1.6), (1.9, 3.2)], sm[:1], 5.0)
+        assert plan[0]["media"]["kind"] == "video"
+        silent = tmp / "s.wav"
+        tts._write_wav(silent, b"\x00\x00" * 24000 * 5, 24000)
+        spec = {"title": "Strike on bridge", "kicker": "CONFLICT  ·  UKRAINE", "status": "BEVESTIGD", "sources": "Sources: BBC",
+                "place_label": None, "loc": None, "duration": 5.0, "scenes": plan}
+        render.render(spec, silent, [(1.9, 3.2, "Second sentence.", True)], tmp / "war.mp4")
+        assert abs(probe_seconds(tmp / "war.mp4") - 5.0) < 0.5
 
         # --- 1. AI draft -> English video with event pictures first --------------------------------
         assert maak_videos.main(["--test", "--events", ev]) == 0

@@ -263,8 +263,16 @@ def lower_shade() -> Image.Image:
     return lay
 
 
-def credit_layer(text: str) -> Image.Image:
+def credit_layer(text: str, boxed: bool = False) -> Image.Image:
+    """Where the picture comes from. Footage from the sources gets a small, clearly readable box."""
     lay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    if boxed:
+        f = font(24, bold=False)
+        line = wrap(text, f, W - 2 * SAFE_X - 140, 1)[0]
+        d = ImageDraw.Draw(lay)
+        d.rounded_rectangle([SAFE_X - 4, 138, SAFE_X + 22 + f.getlength(line), 184], radius=10, fill=(0, 0, 0, 175))
+        d.text((SAFE_X + 10, 146), line, font=f, fill=TEXT)
+        return lay
     f = font(21, bold=False)
     _shadow_text(lay, (SAFE_X, 142), wrap(text, f, W - 2 * SAFE_X - 120, 1)[0], f, (215, 222, 226), blur=4, alpha=200)
     return lay
@@ -345,32 +353,48 @@ def _grade(img: Image.Image) -> Image.Image:
     return Image.eval(img, lambda v: int(v * 0.9))
 
 
-class Clip:
-    """Reads a video clip frame by frame (via ffmpeg), already cropped to 1080x1920. Loops if too short."""
+def video_size(path: str) -> tuple[int, int]:
+    import re
+    r = subprocess.run([ffmpeg_exe(), "-i", path], capture_output=True, text=True)
+    m = re.search(r"Video:.*?(\d{2,5})x(\d{2,5})", r.stderr)
+    return (int(m.group(1)), int(m.group(2))) if m else (W, H)
 
-    def __init__(self, path: str, fps: int):
-        self.path, self.fps = path, fps
+
+class Clip:
+    """Reads a video clip frame by frame (via ffmpeg), as 1080x1920 frames, without its sound.
+    Vertical clips fill the screen; landscape clips are shown whole, on a blurred copy of themselves
+    (the usual way news channels show horizontal footage in a vertical video).
+    When the clip ends, its last frame stays on screen."""
+
+    def __init__(self, path: str, fps: int, start: float = 0.0):
+        self.path, self.fps, self.start = path, fps, start
         self.proc = None
         self.last = None
+        self.done = False
 
     def _open(self):
-        vf = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={self.fps}"
-        self.proc = subprocess.Popen([ffmpeg_exe(), "-loglevel", "error", "-i", self.path, "-an", "-vf", vf,
-                                      "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
+        vw, vh = video_size(self.path)
+        if vw / max(vh, 1) < 0.8:          # vertical footage: fill the screen
+            filt = ["-vf", f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},fps={self.fps}"]
+        else:                              # landscape: whole picture, blurred background
+            filt = ["-filter_complex",
+                    f"[0:v]split=2[a][b];[a]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
+                    f"boxblur=28:2,eq=brightness=-0.22[bg];[b]scale={W}:-2[fg];"
+                    f"[bg][fg]overlay=(W-w)/2:{int(H * 0.40)}-h/2,fps={self.fps}"]
+        self.proc = subprocess.Popen([ffmpeg_exe(), "-loglevel", "error", "-ss", str(self.start), "-i", self.path,
+                                      "-an", *filt, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"],
                                      stdout=subprocess.PIPE, stdin=subprocess.DEVNULL)
 
     def next(self) -> Image.Image:
-        size = W * H * 3
-        for _ in range(2):
+        if not self.done:
             if self.proc is None:
                 self._open()
-            buf = self.proc.stdout.read(size)
-            if len(buf) == size:
+            buf = self.proc.stdout.read(W * H * 3)
+            if len(buf) == W * H * 3:
                 self.last = _grade(Image.frombytes("RGB", (W, H), buf))
                 return self.last
-            self.close()                     # end of clip: start again
-            if self.last is None:
-                break
+            self.done = True
+            self.close()
         if self.last is None:
             raise RuntimeError("clip onleesbaar")
         return self.last
@@ -405,8 +429,8 @@ def _ease(t: float) -> float:
 def plan_scenes(spans: list[tuple[float, float]], media: list[dict], duration: float) -> list[dict]:
     """One shot per sentence. Pictures of the event first (then the map, then archive pictures).
     Without pictures of the event the map opens. Without any picture the map alternates close / wide."""
-    event = [m for m in media if m.get("label") == "event"]
-    archive = [m for m in media if m.get("label") != "event"]
+    event = [m for m in media if m.get("label") in ("source", "event")]
+    archive = [m for m in media if m.get("label") not in ("source", "event")]
     seq = (event + [None] + archive) if event else ([None] + archive)
     content_end = max(0.0, duration - OUTRO_S)
     scenes, n_maps = [], 0
@@ -481,11 +505,13 @@ def render(spec: dict, audio: Path, captions: list[tuple[float, float, str, bool
         try:
             if item and item["kind"] == "photo":
                 with Image.open(item["path"]) as im:
-                    big = (contain_on_blur(im, int(W * 1.08), int(H * 1.08)) if item.get("fit") == "contain"
+                    fit = item.get("fit") or ("contain" if im.width / im.height > 1.2 else "cover")
+                    big = (contain_on_blur(im, int(W * 1.08), int(H * 1.08)) if fit == "contain"
                            else _grade(cover(im, int(W * 1.08), int(H * 1.08))))
-                res = ("photo", big, credit_layer(item.get("credit", "")))
+                res = ("photo", big, credit_layer(item.get("credit", ""), boxed=item.get("label") == "source"))
             elif item and item["kind"] == "video":
-                res = ("video", Clip(item["path"], fps), credit_layer(item.get("credit", "")))
+                res = ("video", Clip(item["path"], fps, start=float(item.get("start", 0.0))),
+                       credit_layer(item.get("credit", ""), boxed=item.get("label") == "source"))
         except Exception as exc:  # noqa: BLE001 - a broken file falls back to the map
             print(f"[WARN] Beeld overgeslagen ({type(exc).__name__}): {item.get('title') if item else ''}")
         prepared[k] = res

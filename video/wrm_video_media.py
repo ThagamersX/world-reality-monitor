@@ -12,9 +12,14 @@ Globe Watch Now video - real pictures we are ALLOWED to use, best first.
 2. ARCHIVE pictures of the place or the kind of event (Wikimedia Commons, same licences), marked
    "File photo" in the video so viewers are not misled.
 
-Never used: the preview photos of news sites (Reuters, AP, AFP, Getty, BBC, ...) and pictures from
-social media posts. Those are protected by copyright: using them can get the channel struck or sued.
-They are listed in the review screen so you can see them and, if you want, ask the owner for permission.
+0. FOOTAGE AND PHOTOS FROM THE SOURCES THEMSELVES (on by default, the founder's choice, 18 Dec 2026):
+   videos and photos in the Telegram and Bluesky posts the scanner found, and the photo of the news
+   articles. Each one gets a clear on-screen credit ("Video: @channel / Telegram"), plus
+   "unverified" when it comes from a channel we do not trust as a source (tier C/D).
+   LEGAL NOTE: a credit is not permission. This relies on the news-reporting / quotation exceptions
+   in copyright law, and owners (especially photo agencies such as Getty, AP, Reuters, AFP) can still
+   claim or block a video. Switch off with WRM_BRONBEELDEN=0 (all) or WRM_NIEUWSFOTOS=0 (only the
+   photos of news sites, the most claimed ones).
 """
 from __future__ import annotations
 
@@ -22,6 +27,7 @@ import hashlib
 import html
 import io
 import json
+import os
 import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -61,6 +67,11 @@ EVENT_WORDS = [  # English words in headlines -> what to search for
 SATELLITE_WORDS = {"wildfire", "fire", "volcano", "hurricane", "typhoon", "cyclone", "storm", "flood",
                    "drought", "snow", "ice", "dust storm"}
 
+
+USE_SOURCE_MEDIA = os.environ.get("WRM_BRONBEELDEN", "1") != "0"
+USE_NEWS_PHOTOS = os.environ.get("WRM_NIEUWSFOTOS", "1") != "0"
+CLIP_SECONDS = 15                     # never take more than this from someone else's video
+TIER_ORDER = "ABCD"
 
 # ---------------------------------------------------------------------------
 # Small helpers
@@ -239,7 +250,9 @@ def public_domain_source_photos(ev: dict, fetch=None) -> list[dict]:
 
 
 def copyrighted_source_photos(ev: dict) -> list[dict]:
-    """Photos in the sources that we may NOT use. Only listed in the review screen."""
+    """Photos in the sources that are NOT in the video (source media switched off). Listed in the review screen."""
+    if USE_SOURCE_MEDIA and USE_NEWS_PHOTOS:
+        return []
     out, seen = [], set()
     for l in ev.get("leads", []):
         img = l.get("image") or ""
@@ -386,12 +399,147 @@ def commons_media(ev: dict, loc: dict | None, max_photos: int = 3, want_video: b
     return found
 
 
-def find_media(ev: dict, loc: dict | None, max_items: int = 5, allow_sa: bool = False, fetch=None,
+# ---------------------------------------------------------------------------
+# 0. Footage and photos from the sources (Telegram, Bluesky, news articles)
+# ---------------------------------------------------------------------------
+_TG_VIDEO = re.compile(r'<video[^>]+src="([^"]+)"')
+_TG_PHOTO = re.compile(r"tgme_widget_message_photo_wrap[^>]+background-image:url\('([^']+)'\)")
+BSKY_THREAD = "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?"
+
+
+def _credit_for(lead: dict, kind: str, where: str) -> str:
+    who = lead.get("account") or lead.get("publisher") or ""
+    if who.startswith("telegram:"):
+        who = who.split(":", 1)[1]
+    if where in ("Telegram", "Bluesky") and lead.get("account"):
+        who = "@" + lead["account"].lstrip("@")
+    who = who or (urlparse(lead.get("url", "")).hostname or "")
+    unverified = lead.get("reliability_tier", "C") in ("C", "D") and where in ("Telegram", "Bluesky")
+    label = "Video" if kind == "video" else "Photo"
+    return f"{label}: {who} / {where}" + (" · unverified" if unverified else "")
+
+
+def _save_clip(url: str, fetch=None) -> Path | None:
+    """Stores the first seconds of a video (mp4 file or HLS playlist) in the cache, without re-encoding."""
+    path = _cache_path(url, ".mp4")
+    if path.exists() and path.stat().st_size > 0:
+        return path
+    if fetch:                                   # tests
+        data = fetch(url)
+        path.write_bytes(data)
+        return path
+    import subprocess
+    from wrm_video_render import ffmpeg_exe
+    ua = ["-user_agent", USER_AGENT] if url.startswith("http") else []
+    r = subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", *ua, "-t", str(CLIP_SECONDS),
+                        "-i", url, "-c", "copy", "-movflags", "+faststart", str(path)],
+                       capture_output=True, timeout=180)
+    if r.returncode != 0 or not path.exists() or path.stat().st_size < 10_000:
+        path.unlink(missing_ok=True)
+        return None
+    return path
+
+
+def telegram_media(lead: dict, fetch=None) -> list[dict]:
+    m = re.match(r"https://t\.me/([\w]+)/(\d+)", lead.get("url", ""))
+    if not m:
+        return []
+    page = _get(f"https://t.me/{m.group(1)}/{m.group(2)}?embed=1&mode=tme", fetch).decode("utf-8", "replace")
+    out = []
+    v = _TG_VIDEO.search(page)
+    if v:
+        clip = _save_clip(html.unescape(v.group(1)), fetch)
+        if clip:
+            out.append({"kind": "video", "path": str(clip), "start": 0.0})
+    if not out:
+        p = _TG_PHOTO.search(page)
+        img = html.unescape(p.group(1)) if p else lead.get("image", "")
+        if img:
+            data = _get(img, fetch)
+            if picture_ok(data, 400):
+                out.append({"kind": "photo", "path": str(_save(img, data, ".jpg"))})
+    for o in out:
+        o.update(label="source", title=lead.get("title", "")[:80], page=lead.get("url", ""), license="bron",
+                 credit=_credit_for(lead, o["kind"], "Telegram"))
+    return out
+
+
+def bluesky_media(lead: dict, fetch=None) -> list[dict]:
+    m = re.match(r"https://bsky\.app/profile/([^/]+)/post/([\w]+)", lead.get("url", ""))
+    if not m:
+        return []
+    uri = f"at://{m.group(1)}/app.bsky.feed.post/{m.group(2)}"
+    data = _get_json(BSKY_THREAD + urlencode({"uri": uri, "depth": 0, "parentHeight": 0}), fetch)
+    embed = (((data.get("thread") or {}).get("post") or {}).get("embed") or {})
+    if "recordWithMedia" in embed.get("$type", ""):
+        embed = embed.get("media") or {}
+    out = []
+    if embed.get("playlist"):
+        clip = _save_clip(embed["playlist"], fetch)
+        if clip:
+            out.append({"kind": "video", "path": str(clip), "start": 0.0})
+    for im in (embed.get("images") or [])[:2]:
+        url = im.get("fullsize") or im.get("thumb")
+        if url:
+            b = _get(url, fetch)
+            if picture_ok(b, 400):
+                out.append({"kind": "photo", "path": str(_save(url, b, ".jpg"))})
+    for o in out:
+        o.update(label="source", title=lead.get("title", "")[:80], page=lead.get("url", ""), license="bron",
+                 credit=_credit_for(lead, o["kind"], "Bluesky"))
+    return out
+
+
+def news_photo(lead: dict, fetch=None) -> list[dict]:
+    img = lead.get("image") or ""
+    if not img.startswith("https://") or _pd_host(urlparse(img).hostname or ""):
+        return []
+    data = _get(img, fetch)
+    if not picture_ok(data, 600):
+        return []
+    pub = lead.get("publisher") or urlparse(lead.get("url", "")).hostname or ""
+    return [{"kind": "photo", "path": str(_save(img, data, ".jpg")), "label": "source", "title": lead.get("title", "")[:80],
+             "page": lead.get("url", ""), "license": "bron", "credit": f"Photo: {pub}"}]
+
+
+def source_media(ev: dict, max_items: int = 3, fetch=None) -> list[dict]:
+    """Footage and photos from the posts and articles of this event: videos first, trusted sources first."""
+    if not USE_SOURCE_MEDIA:
+        return []
+    leads = sorted(ev.get("leads", []), key=lambda l: (not l.get("has_video"), not l.get("has_media"),
+                                                       TIER_ORDER.find(l.get("reliability_tier", "C"))))
+    out, seen = [], set()
+    for l in leads:
+        if len(out) >= max_items:
+            break
+        url = l.get("url", "")
+        try:
+            if "t.me/" in url:
+                found = telegram_media(l, fetch) if l.get("has_media") or l.get("image") else []
+            elif "bsky.app/" in url:
+                found = bluesky_media(l, fetch) if l.get("has_media") or l.get("image") else []
+            elif USE_NEWS_PHOTOS and l.get("image"):
+                found = news_photo(l, fetch)
+            else:
+                found = []
+        except Exception as exc:  # noqa: BLE001 - one bad post must not stop the rest
+            print(f"[WARN] Beeld uit {l.get('publisher') or url} niet opgehaald ({type(exc).__name__}).")
+            continue
+        for f in found:
+            if f["path"] not in seen:
+                seen.add(f["path"])
+                out.append(f)
+    out.sort(key=lambda m: m["kind"] != "video")            # stable: videos first
+    return out[:max_items]
+
+
+def find_media(ev: dict, loc: dict | None, max_items: int = 6, allow_sa: bool = False, fetch=None,
                fetch_bytes=None) -> list[dict]:
     """All usable pictures for this event, pictures OF the event first. Never raises."""
     what, _ = what_and_place(ev, loc)
     media: list[dict] = []
-    for step in (lambda: usgs_shakemap(ev, fetch),
+    for step in (lambda: source_media(ev, fetch=fetch),
+                 lambda: usgs_shakemap(ev, fetch),
                  lambda: satellite(ev, loc, what, fetch),
                  lambda: public_domain_source_photos(ev, fetch),
                  lambda: commons_media(ev, loc, allow_sa=allow_sa, fetch=fetch, fetch_bytes=fetch_bytes)):
@@ -399,5 +547,6 @@ def find_media(ev: dict, loc: dict | None, max_items: int = 5, allow_sa: bool = 
             media += step()
         except Exception as exc:  # noqa: BLE001
             print(f"[WARN] Beelden zoeken: stap overgeslagen ({type(exc).__name__}).")
-    media.sort(key=lambda m: 0 if m.get("label") == "event" else 1)   # stable: keeps order within a group
+    rank = {"source": 0, "event": 1}
+    media.sort(key=lambda m: rank.get(m.get("label"), 2))   # stable: keeps the order within a group
     return media[:max_items]

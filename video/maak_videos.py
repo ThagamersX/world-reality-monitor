@@ -180,6 +180,8 @@ Description:
 [ ] Minstens 1 bron hierboven zelf geopend en gelezen
 [ ] Niets in de video dat niet in de bronnen staat
 [ ] Beelden passen bij het nieuws en tonen niets kwetsends ("File photo" = archiefbeeld)
+[ ] Beelden uit de bronnen (Telegram, Bluesky, nieuwssites): zijn ze echt van DIT nieuws, niet oud of van
+    elders? Geen doden of gewonden in beeld? De naam van de maker staat in beeld en in de beschrijving.
 [ ] Fotocredits staan in de beschrijving (verplicht bij CC BY)
 [ ] Computerstem gebruikt? Vul dan eerlijk het AI-label in (YouTube: "Altered or synthetic content",
     TikTok: "AI-generated content"). Met je eigen stem is dat meestal niet nodig.

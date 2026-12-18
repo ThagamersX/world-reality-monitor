@@ -133,7 +133,7 @@ def page(state: str, msg: str = "") -> str:
         srcs = "".join(f'<li><a href="{e(s.get("url", ""))}" target="_blank" rel="noopener">'
                        f'{e(s.get("name", ""))}</a></li>' for s in info.get("sources", []))
         imgs = "".join(f'<li><a href="{e(m.get("page", ""))}" target="_blank" rel="noopener">{e(m.get("credit", ""))}</a>'
-                       f' <span class=tag>{"van de gebeurtenis" if m.get("label") == "event" else "archief"}</span></li>'
+                       f' <span class=tag>{TAGS.get(m.get("label"), "archief")}</span></li>'
                        for m in info.get("media", [])) or "<li>Geen gevonden: de video gebruikt de kaart.</li>"
         not_used = "".join(f'<li><a href="{e(x.get("image", ""))}" target="_blank" rel="noopener">foto</a> uit '
                            f'<a href="{e(x.get("page", ""))}" target="_blank" rel="noopener">{e(x.get("publisher", ""))}</a></li>'
@@ -141,6 +141,10 @@ def page(state: str, msg: str = "") -> str:
         not_used_html = (f"<p><b>Foto's in de bronnen die we NIET mogen gebruiken</b> (auteursrecht van de krant of het "
                          f"persbureau; alleen met hun toestemming):</p><ul>{not_used}</ul>") if not_used else ""
         tags = " ".join(h if h.startswith("#") else f"#{h}" for h in info.get("hashtags", []))
+        if any(m.get("label") == "source" for m in info.get("media", [])):
+            level3 += ('<div class=warn>Bevat beelden uit de bronnen. Bekijk ze helemaal: geen doden, gewonden of '
+                       'herkenbare slachtoffers, en klopt het beeld wel bij dit nieuws (niet oud of van elders)? '
+                       'De bronvermelding staat in beeld, maar is geen toestemming van de maker.</div>')
         busy = (p / ".bezig").exists()
         err = info.get("opname_fout")
         script = "".join(f"<li>{e(l)}</li>" for l in info.get("lines", []))
@@ -186,6 +190,7 @@ def page(state: str, msg: str = "") -> str:
 
 
 MAX_RECORDING = 40 * 1024 * 1024
+TAGS = {"source": "uit de bron (auteursrecht bij de maker)", "event": "van de gebeurtenis, vrij te gebruiken"}
 
 
 def start_rerender(folder: Path) -> None:

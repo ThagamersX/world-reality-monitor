@@ -12,6 +12,9 @@ rem ---- Instellingen (pas aan als je wilt) ----
 set MINUTEN=10
 set AANTAL=3
 set WRM_OLLAMA_MODEL=qwen3.5:4b
+rem Beelden uit de bronnen (Telegram, Bluesky, nieuwssites) gebruiken: 1 = ja, 0 = nee
+set WRM_BRONBEELDEN=1
+set WRM_NIEUWSFOTOS=1
 rem ---------------------------------------------
 
 start "Keurscherm video's (niet sluiten)" /min python keuren.py

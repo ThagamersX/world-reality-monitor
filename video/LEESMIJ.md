@@ -3,7 +3,12 @@
 Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920), **in het Engels**,
 in een rustige stijl zoals een nieuwsredactie die zelf monteert:
 
-- **Echte beelden eerst**, schermvullend, met een trage zoom en korte overgangen:
+- **Beelden uit de bronnen zelf eerst**: de **video's en foto's uit de Telegram- en Bluesky-berichten** die de
+  scanner vond (bv. beelden van een aanval die online rondgaan) en de **foto van het nieuwsartikel**. Elk fragment
+  krijgt in beeld een duidelijke bronvermelding, bv. `Video: @kyivindependent_official / Telegram`, en
+  `· unverified` als het kanaal geen betrouwbare bron is. Van een video wordt maximaal 15 seconden gebruikt,
+  zonder het originele geluid.
+- **Daarna andere echte beelden**, schermvullend, met een trage zoom en korte overgangen:
   - van **de gebeurtenis zelf**: bij aardbevingen de **USGS ShakeMap**; bij branden, stormen, overstromingen,
     vulkanen de **satellietfoto van die plek op die dag** (NASA); foto's van **Amerikaanse overheidsbronnen**
     (publiek domein); en foto's die **na het begin van de gebeurtenis** op **Wikimedia Commons** gezet zijn
@@ -19,9 +24,13 @@ in een rustige stijl zoals een nieuwsredactie die zelf monteert:
   die een video naar "AI" doen ruiken. Een label verschijnt alleen als het nieuws nog niet bevestigd is
   (UNCONFIRMED, DEVELOPING of DISPUTED).
 
-**Nooit gebruikt:** foto's van kranten, persbureaus (Reuters, AP, AFP, Getty, ...) en sociale media. Die zijn
-auteursrechtelijk beschermd: je kanaal kan daarvoor geblokkeerd of aangeklaagd worden. Het keurscherm toont ze
-wel apart, zodat je ziet welke er zijn en eventueel zelf toestemming kunt vragen.
+**Let op, auteursrecht.** Een bronvermelding is geen toestemming. Beelden uit de bronnen gebruiken steunt op de
+uitzondering voor nieuwsverslaggeving en citaten. De maker kan toch een claim indienen of de video laten
+blokkeren; persbureaus zoals Getty, AP, Reuters en AFP doen dat het vaakst. Je kiest dit zelf (keuze van 18 dec
+2026). Uitzetten kan in `VIDEOS_AUTOMATISCH.bat`: `set WRM_BRONBEELDEN=0` (alle bronbeelden uit) of
+`set WRM_NIEUWSFOTOS=0` (alleen de foto's van nieuwssites uit, die het vaakst geclaimd worden).
+Het keurscherm waarschuwt bij elke video met bronbeelden: kijk of het beeld echt bij dit nieuws hoort en
+geen doden of gewonden toont (TikTok en YouTube verwijderen zulke video's).
 
 Alles is gratis: geen account, geen sleutel, geen abonnement. **Er wordt nooit iets geüpload.**
 
