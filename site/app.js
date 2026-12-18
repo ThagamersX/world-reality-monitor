@@ -17,7 +17,7 @@ function klass(e) {
   return "gray";
 }
 const BADGE = {coral:"hot", mint:"ok", blue:"blu", amber:"amb", gray:""};
-const CAT_ICON = {flights:"✈️", war:"⚔️", politics:"🏛️", diplomacy:"🤝", economy:"📊", markets:"📈", energy:"⚡", disaster:"🌋",
+const CAT_ICON = {war:"⚔️", politics:"🏛️", diplomacy:"🤝", economy:"📊", markets:"📈", energy:"⚡", disaster:"🌋",
   accident:"🚨", crime:"🚔", humanitarian:"🆘", health:"🩺", climate:"🌍", science:"🔬", other:"•"};
 
 const fmtTime = iso => {
@@ -307,7 +307,7 @@ function flightBlock(e) {
   const speed = lp.speed_kt != null ? ` · ${Math.round(lp.speed_kt)} kt` : "";
   const dd = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";
   const s = f.speculation || {};
-  return `<div class="flight"><b>✈️ Flight watch: measured data</b>
+  return `<div class="flight"><b>Flight watch: measured data</b>
     <dl>${dd("Aircraft", [f.type_name || f.type, f.kind].filter(Boolean).join(" · "))}
       ${dd("Registration", f.reg ? `${f.reg}${f.reg_country ? ` (${f.reg_country})` : ""}` : (f.reg_country ? `registered in ${f.reg_country}` : ""))}
       ${dd("Callsign", f.callsign)}${dd("Operator", f.operator)}${dd("Transponder", (f.hex || "").toUpperCase())}
@@ -315,8 +315,8 @@ function flightBlock(e) {
       ${dd("Last signal", `${fmtTime(f.last_seen)} · ${alt}${speed}`)}
       ${f.visits_30d > 1 ? dd("Earlier visits", `${f.visits_30d} times in 30 days`) : ""}</dl>
     ${(f.reasons || []).length ? `<p class="small">Why it stands out: ${esc(f.reasons.join("; "))}.</p>` : ""}
-    ${f.track_url ? `<a href="${esc(safeUrl(f.track_url))}" target="_blank" rel="noopener noreferrer">Open the full track on adsb.lol ↗</a>` : ""}
-    <div class="spec"><b>⚠️ ${esc(s.label || "Speculation, not verified")}</b><p>${esc(s.text)}</p>
+    ${f.track_url ? `<a href="${esc(safeUrl(f.track_url))}" target="_blank" rel="noopener noreferrer">Open the full track on adsb.lol</a>` : ""}
+    <div class="spec"><b>${esc(s.label || "Speculation, not verified")}</b><p>${esc(s.text)}</p>
       ${(s.other_explanations || []).length ? `<p class="small">Other possible explanations: ${esc(s.other_explanations.join("; "))}.</p>` : ""}
       ${(s.checks || []).length ? `<details><summary>How to check it</summary><ul>${s.checks.map(c => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
     </div>

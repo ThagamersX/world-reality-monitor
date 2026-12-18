@@ -26,7 +26,7 @@ Elke kaart op het dashboard toont bovenaan een foto (code: `scanner/wrm_media.py
 
 Video's van ter plaatse (Telegram, Bluesky) staan als link onder de titel. Deze persfoto's zijn auteursrechtelijk beschermd: ze komen daarom **niet** op de openbare nieuwssite, alleen op je dashboard achter het wachtwoord.
 
-## Vluchten volgen boven gesanctioneerde landen (✈️ Flight watch)
+## Vluchten volgen boven gesanctioneerde landen ("Flight watch")
 
 Het dashboard toont opvallende vliegtuigen die **Iran** (en ook Venezuela, Cuba en Noord-Korea) in-, uit- of overvliegen. Code: `scanner/wrm_flights.py`, instellingen in `scanner/sources.json` (bron "Flight watch").
 
