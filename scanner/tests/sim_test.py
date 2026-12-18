@@ -29,13 +29,17 @@ FAKE = {
  "seismicportal.eu": json.dumps({"features":[{"id":"x","properties":{"time":iso(34),"mag":6.2,"flynn_region":"TAIWAN","lat":23.9,"lon":121.7,"unid":"20261214_0001"}}]}).encode(),
  "eonet.gsfc.nasa.gov": json.dumps({"events":[{"title":"Wildfire near Perth, Australia","link":"x","categories":[{"title":"Wildfires"}],"sources":[{"url":"https://eonet/1"}],"geometry":[{"date":iso(300),"type":"Point","coordinates":[115.9,-31.9]}]}]}).encode(),
  "news.google.com": rss([("Taiwan earthquake: magnitude 6.3 quake strikes near Hualien - Reuters","https://gn/1",31,"<source url='https://reuters.com'>Reuters</source>"),
-                         ("Huge explosion reported at chemical plant in Ludwigshafen - Bild","https://gn/2",12,"<source url='https://bild.de'>Bild</source>")]),
+                         ("Huge explosion reported at chemical plant in Ludwigshafen - Bild","https://gn/2",12,"<source url='https://bild.de'>Bild</source>"),
+                         ("Russia moves troops and military equipment to Kaliningrad - Reuters","https://gn/3",50,"<source url='https://reuters.com'>Reuters</source>")]),
  "public.api.bsky.app": json.dumps({"feed":[{"post":{"uri":"at://did/app.bsky.feed.post/abc","author":{"handle":"bnonews.com"},"record":{"text":"BREAKING: Magnitude 6.3 earthquake strikes Hualien, Taiwan","createdAt":iso(33)}}}]}).encode(),
  "t.me": ('<div class="tgme_widget_message text_not_supported_wrap js-widget_message" data-post="nexta_live/9001"><div class="tgme_widget_message_text js-message_text" dir="auto">⚡️Explosion at <b>BASF</b> plant in Ludwigshafen, Germany, huge smoke cloud</div><time datetime="%s" class="time">x</time></div>' % iso(18)).encode(),
  "mastodon.social": rss([]),
  # Flight watch: a Russian military Il-76 on the ground at Tehran Imam Khomeini.
  "api.adsb.lol": json.dumps({"ac":[{"hex":"154a2b","flight":"RFF7721","r":"RA-78830","t":"IL76","dbFlags":1,
-                                     "lat":35.42,"lon":51.16,"alt_baro":"ground","gs":10,"track":120,"seen_pos":3}]}).encode(),
+                                     "lat":35.42,"lon":51.16,"alt_baro":"ground","gs":10,"track":120,"seen_pos":3},
+                                    # and a NATO RC-135 spy plane over the Baltic Sea near Kaliningrad
+                                    {"hex":"ae01ce","flight":"JAKE11","r":"62-4134","t":"R135","dbFlags":1,
+                                     "lat":55.5,"lon":18.9,"alt_baro":29000,"gs":320,"track":90,"seen_pos":2}]}).encode(),
 }
 calls = []
 def fake_download(url, headers=None, data=None):

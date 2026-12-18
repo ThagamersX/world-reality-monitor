@@ -111,6 +111,54 @@ with tempfile.TemporaryDirectory() as tmp:
     except OSError:
         check(True, "a total outage raises an error")
 
+# --- Kaliningrad: a NATO spy plane circling nearby for days, next to news about Russian troop moves ---
+RJ = {"hex": "ae01ce", "flight": "JAKE11", "r": "62-4134", "t": "R135", "dbFlags": 1, "ownOp": "United States Air Force"}
+RU_IL76 = {"hex": "151d2e", "flight": "RFF3401", "r": "RA-78817", "t": "IL76", "dbFlags": 1}
+RYANAIR = {"hex": "4ca123", "flight": "RYR12", "r": "EI-ABC", "t": "B738"}
+route = [(55.40, 18.60, 90), (55.55, 19.10, 0), (55.70, 18.90, 270), (55.50, 18.50, 180), (55.40, 18.70, 90),
+         (55.60, 19.10, 0), (55.70, 18.80, 270), (55.45, 18.55, 180)]
+with tempfile.TemporaryDirectory() as tmp:
+    state_path = Path(tmp) / "flights.json"
+    day0 = start - timedelta(days=2)
+    # It was here two days ago as well.
+    state_path.write_text(json.dumps({"visits": {}, "history": {"ae01ce-KGD": [wrm_sources.to_iso(day0)]}}))
+    leads = []
+    for n, (lat, lon, trk) in enumerate(route):
+        scan = [dict(RJ, lat=lat, lon=lon, alt_baro=29000, gs=320, track=trk),
+                dict(RYANAIR, lat=55.0, lon=21.0, alt_baro=37000, gs=450, track=60)]
+        if n == 1:
+            scan.append(dict(RU_IL76, lat=55.3, lon=21.5, alt_baro=9000, gs=330, track=230))
+        if n == 2:
+            scan.append(dict(RU_IL76, lat=54.77, lon=20.40, alt_baro="ground", gs=8, track=230))
+        now = wrm_sources.to_iso(start + timedelta(minutes=20 * n))
+        leads = wrm_flights.read_flight_watch(SOURCE, now, fetch=lambda lat, lon, nm, scan=scan: [dict(a) for a in scan],
+                                              state_path=state_path)
+    kgd = {l["flight"]["hex"]: l for l in leads if l["flight"]["zone_code"] == "KGD"}
+    for l in kgd.values():
+        print("     lead:", l["title"])
+    rj = kgd.get("ae01ce", {}).get("flight", {})
+    check(rj.get("phase") == "patrol" and "circled near Kaliningrad" in rj.get("phase_text", ""),
+          f"the RC-135 is seen circling near Kaliningrad ({rj.get('phase_text')})")
+    check(rj.get("days_7d") == 2, "it counts 2 days near Kaliningrad in the last 7 days")
+    check("keep an eye on Russian military activity" in rj.get("speculation", {}).get("text", ""),
+          "the speculation says it probably watches Russian military activity")
+    check("routine" in " ".join(rj.get("speculation", {}).get("other_explanations", [])), "and that it may be a routine patrol")
+    ru = kgd.get("151d2e", {}).get("flight", {})
+    check(ru.get("airport") == "Chkalovsk air base", f"the Russian military Il-76 landed at Chkalovsk ({ru.get('phase_text')})")
+    check("4ca123" not in kgd, "an airliner near Kaliningrad is ignored")
+    news = wrm_sources.make_lead({"name": "Reuters", "publisher": "Reuters", "reliability_tier": "B"},
+                                 "Russia moves troops and military equipment to Kaliningrad", "https://reuters.example/k",
+                                 start, wrm_sources.to_iso(start))
+    other = wrm_sources.make_lead({"name": "BBC", "publisher": "BBC", "reliability_tier": "B"},
+                                  "Floods hit northern Italy", "https://bbc.example/f", start, wrm_sources.to_iso(start))
+    events = wrm_events.group_events(list(kgd.values()) + [news, other])
+    wrm_flights.link_news(events)
+    ev = next(e for e in events if e.get("flight", {}).get("hex") == "ae01ce")
+    rel = ev["flight"].get("related_news", [])
+    check(len(rel) == 1 and "Kaliningrad" in rel[0]["title"], "the troop-move news is linked to the spy plane, the flood news is not")
+    slim = build_site.slim(ev, 0, datetime.now(timezone.utc))
+    check(slim["flight"]["related_news"] and slim["flight"]["days_7d"] == 2, "dashboard gets the news link and the day count")
+
 print()
 print("ALLES OK" if not fails else f"{fails} TEST(S) MISLUKT")
 sys.exit(1 if fails else 0)

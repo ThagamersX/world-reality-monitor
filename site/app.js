@@ -313,10 +313,13 @@ function flightBlock(e) {
       ${dd("Callsign", f.callsign)}${dd("Operator", f.operator)}${dd("Transponder", (f.hex || "").toUpperCase())}
       ${dd("What happened", f.phase_text)}
       ${dd("Last signal", `${fmtTime(f.last_seen)} · ${alt}${speed}`)}
-      ${f.visits_30d > 1 ? dd("Earlier visits", `${f.visits_30d} times in 30 days`) : ""}</dl>
+      ${f.recon && f.hours_in_area ? dd("Time in the area", `about ${Math.max(1, Math.round(f.hours_in_area))} h`) : ""}
+      ${f.days_7d > 1 ? dd("Days seen here", `${f.days_7d} of the last 7 days`) : (f.visits_30d > 1 ? dd("Earlier visits", `${f.visits_30d} times in 30 days`) : "")}</dl>
     ${(f.reasons || []).length ? `<p class="small">Why it stands out: ${esc(f.reasons.join("; "))}.</p>` : ""}
     ${f.track_url ? `<a href="${esc(safeUrl(f.track_url))}" target="_blank" rel="noopener noreferrer">Open the full track on adsb.lol</a>` : ""}
     <div class="spec"><b>${esc(s.label || "Speculation, not verified")}</b><p>${esc(s.text)}</p>
+      ${(f.related_news || []).length ? `<p class="small">In the news at the same time (this does not mean the flight is connected):</p><ul>${f.related_news.map(n =>
+        `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a> <span class="src">${esc(n.publisher)}${n.sources > 1 ? ` and ${n.sources - 1} more` : ""}</span></li>`).join("")}</ul>` : ""}
       ${(s.other_explanations || []).length ? `<p class="small">Other possible explanations: ${esc(s.other_explanations.join("; "))}.</p>` : ""}
       ${(s.checks || []).length ? `<details><summary>How to check it</summary><ul>${s.checks.map(c => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
     </div>

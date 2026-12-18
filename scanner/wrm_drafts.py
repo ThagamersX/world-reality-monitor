@@ -287,6 +287,8 @@ def _event_block(e: dict) -> list[str]:
         out.append(f"- Vlucht: {fl['phase_text']} · waarom opvallend: {'; '.join(fl.get('reasons', []))} · "
                    f"[spoor op adsb.lol]({fl.get('track_url', '')})")
         out.append(f"- SPECULATIE, niet bevestigd: {fl['speculation']['text']}")
+        for n in fl.get("related_news", []):
+            out.append(f"- Nieuws in dezelfde periode (niet per se verbonden): [{n['title']}]({n['url']})")
     if e["sensitive_words"]:
         out.append(f"- Gevoelig: {', '.join(e['sensitive_words'])}")
     if e.get("draft_file"):

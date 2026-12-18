@@ -330,7 +330,7 @@
       "type": "flight_watch",
       "enabled": true,
       "min_interval_minutes": 5,
-      "_comment": "Watches aircraft flying into, over or out of the countries below, using free ADS-B position data. Turn a country off with \"enabled\": false. Edit \"context\" when the situation changes (it appears in the speculation text). query_points = [lat, lon, radius in nautical miles, max 250]. Borders come from flight_zones.json (tools/make_flight_zones.py).",
+      "_comment": "Watches aircraft flying into, over or out of the countries below (mode \"around\", e.g. Kaliningrad: spy planes circling NEAR the area and the country's own military flights), using free ADS-B position data. Turn a country off with \"enabled\": false. Edit \"context\" when the situation changes (it appears in the speculation text). query_points = [lat, lon, radius in nautical miles, max 250]. Borders come from flight_zones.json (tools/make_flight_zones.py).",
       "providers": [
         "https://api.adsb.lol/v2/point/{lat}/{lon}/{nm}",
         "https://api.airplanes.live/v2/point/{lat}/{lon}/{nm}"
@@ -339,6 +339,7 @@
       "zones": [
         {
           "code": "IRN",
+          "news_keywords": ["Iran+blockade", "Iran+sanction", "Iran+Russia", "Iran+China", "Iran+cargo", "Iran+weapons"],
           "own_cc": "IR",
           "enabled": true,
           "name": "Iran",
@@ -376,6 +377,7 @@
         },
         {
           "code": "VEN",
+          "news_keywords": ["Venezuela+Russia", "Venezuela+China", "Venezuela+sanction"],
           "own_cc": "VE",
           "enabled": true,
           "name": "Venezuela",
@@ -395,6 +397,7 @@
         },
         {
           "code": "CUB",
+          "news_keywords": ["Cuba+Russia", "Cuba+China", "Cuba+embargo"],
           "own_cc": "CU",
           "enabled": true,
           "name": "Cuba",
@@ -413,6 +416,7 @@
         },
         {
           "code": "PRK",
+          "news_keywords": ["North Korea+Russia", "North Korea+China", "Pyongyang"],
           "own_cc": "KP",
           "enabled": true,
           "name": "North Korea",
@@ -427,6 +431,7 @@
         },
         {
           "code": "SYR",
+          "news_keywords": ["Syria+Russia", "Hmeimim"],
           "own_cc": "SY",
           "enabled": false,
           "name": "Syria",
@@ -438,6 +443,24 @@
             ["Damascus", 33.411, 36.516],
             ["Hmeimim air base (Latakia)", 35.401, 35.949],
             ["Aleppo", 36.181, 37.224]
+          ]
+        },
+        {
+          "code": "KGD",
+          "own_cc": "RU",
+          "enabled": true,
+          "name": "Kaliningrad",
+          "mode": "around",
+          "near_km": 150,
+          "news_keywords": ["Kaliningrad"],
+          "context": "Kaliningrad is a Russian exclave on the Baltic Sea between NATO members Poland and Lithuania, with Russian navy, air and missile bases",
+          "coverage_note": "Coverage around the Baltic Sea is good, but military aircraft can switch off their transponder. Spy planes often fly over international waters, outside Russian airspace.",
+          "query_points": [
+            [55.0, 20.0, 250]
+          ],
+          "airports": [
+            ["Kaliningrad Khrabrovo", 54.89, 20.592],
+            ["Chkalovsk air base", 54.766, 20.397]
           ]
         }
       ],

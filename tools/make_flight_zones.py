@@ -13,7 +13,9 @@ import json
 import sys
 from pathlib import Path
 
-DEFAULT = ["IRN", "VEN", "CUB", "PRK", "SYR"]
+DEFAULT = ["IRN", "VEN", "CUB", "PRK", "SYR", "KGD"]
+# Parts of a country, cut out by a box (lon_min, lon_max, lat_min, lat_max).
+PARTS = {"KGD": ("RUS", "Kaliningrad", (19.0, 23.0, 54.0, 56.0))}
 TOLERANCE_DEG = 0.03      # simplification: about 3 km
 MIN_RING_AREA = 0.01      # drop tiny islands (square degrees)
 
@@ -49,12 +51,19 @@ def main() -> int:
     wanted = sys.argv[2:] or DEFAULT
     out = {"_comment": "Simplified borders (Natural Earth 1:50m, public domain). Made by tools/make_flight_zones.py.",
            "zones": {}}
+    jobs = []
     for f in src["features"]:
-        code = f["properties"]["ADM0_A3"]
-        if code not in wanted:
-            continue
+        a3 = f["properties"]["ADM0_A3"]
+        if a3 in wanted:
+            jobs.append((a3, f["properties"]["NAME"], f, None))
+        for code, (parent, name, box) in PARTS.items():
+            if code in wanted and a3 == parent:
+                jobs.append((code, name, f, box))
+    for code, name, f, box in jobs:
         g = f["geometry"]
         polys = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+        if box:
+            polys = [p for p in polys if all(box[0] <= x <= box[1] and box[2] <= y <= box[3] for x, y in p[0])]
         rings = []
         for poly in polys:
             outer = [tuple(p) for p in poly[0]]
@@ -62,8 +71,8 @@ def main() -> int:
                 continue
             s = simplify(outer, TOLERANCE_DEG)
             rings.append([[round(x, 3), round(y, 3)] for x, y in s])
-        out["zones"][code] = {"name": f["properties"]["NAME"], "rings": rings}
-        print(f"{code} {f['properties']['NAME']}: {len(rings)} ring(s), {sum(len(r) for r in rings)} points")
+        out["zones"][code] = {"name": name, "rings": rings}
+        print(f"{code} {name}: {len(rings)} ring(s), {sum(len(r) for r in rings)} points")
     dest = Path(__file__).resolve().parent.parent / "scanner" / "flight_zones.json"
     dest.write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8")
     print(f"-> {dest}")

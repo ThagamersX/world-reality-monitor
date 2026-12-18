@@ -159,6 +159,7 @@ def run_once() -> None:
         unique.append(l)
 
     events = wrm_events.group_events(unique)
+    wrm_flights.link_news(events)
     for e in events:
         e["is_new"] = any(l["is_new"] for l in e["leads"])
     events.sort(key=lambda e: wrm_events.priority(e, now), reverse=True)

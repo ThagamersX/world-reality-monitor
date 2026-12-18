@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -92,6 +93,20 @@ TYPE_INFO = {
     "B77L": ("Boeing 777F / 777-200LR", "heavy cargo (often)"),
     "MD11": ("McDonnell Douglas MD-11", "heavy cargo (often)"),
 }
+# Reconnaissance and surveillance aircraft ("spy planes"). Watched AROUND a zone such as Kaliningrad.
+RECON_TYPES = {
+    "R135": ("Boeing RC-135", "signals intelligence: listens to radar and radio"),
+    "P8": ("Boeing P-8 Poseidon", "maritime patrol: watches ships and submarines"),
+    "Q4": ("Northrop Grumman RQ-4 Global Hawk", "high-altitude surveillance drone"),
+    "E3TF": ("Boeing E-3 Sentry (AWACS)", "airborne radar"),
+    "E3CF": ("Boeing E-3 Sentry (AWACS)", "airborne radar"),
+    "E737": ("Boeing E-7 Wedgetail", "airborne radar"),
+    "E6": ("Boeing E-6 Mercury", "airborne command and communications"),
+    "U2": ("Lockheed U-2", "high-altitude reconnaissance"),
+    "Q9": ("General Atomics MQ-9 Reaper", "surveillance drone"),
+    "GLEX": ("Bombardier Global (military version)", "airborne radar or signals intelligence"),  # only when military
+}
+
 # Callsign prefixes (first 3 letters) with a known meaning.
 CALLSIGN_INFO = {
     "RFF": ("Russian Air Force", "military"),
@@ -125,6 +140,16 @@ def _in_ring(lon: float, lat: float, ring: list) -> bool:
 
 def in_zone(lat: float, lon: float, rings: list) -> bool:
     return any(_in_ring(lon, lat, r) for r in rings)
+
+
+def in_area(lat: float, lon: float, zone: dict) -> tuple[bool, bool]:
+    """(in the watched area, inside the border). For mode "around" the area also covers
+    everything within near_km of the border, where spy planes fly in international airspace."""
+    inside = in_zone(lat, lon, zone["rings"])
+    if inside or zone.get("mode") != "around":
+        return inside, inside
+    near = zone.get("near_km", 150)
+    return any(km(lat, lon, y, x) <= near for ring in zone["rings"] for x, y in ring), False
 
 
 def km(lat1, lon1, lat2, lon2) -> float:
@@ -168,6 +193,9 @@ def describe(ac: dict) -> dict:
     tinfo = TYPE_INFO.get(type_code)
     cinfo = CALLSIGN_INFO.get(callsign[:3].upper()) if len(callsign) >= 3 and callsign[:3].isalpha() else None
     military = bool(int(ac.get("dbFlags") or 0) & 1) or (cinfo is not None and cinfo[1] == "military")
+    rinfo = RECON_TYPES.get(type_code) if (type_code != "GLEX" or military) else None
+    if rinfo:
+        tinfo = rinfo
     return {
         "hex": hex_code,
         "callsign": callsign,
@@ -181,11 +209,15 @@ def describe(ac: dict) -> dict:
         "reg_adj": reg[2] if reg else "",
         "military": military,
         "special_type": tinfo is not None,
+        "recon": rinfo is not None,
     }
 
 
 def is_candidate(info: dict, zone: dict, watch_cc: set) -> bool:
-    """Worth tracking near this zone? (Being INSIDE the zone is checked later.)"""
+    """Worth tracking near this zone? (Being in the zone's area is checked later.)
+    mode "around" (e.g. Kaliningrad): spy planes nearby, and the country's own military aircraft."""
+    if zone.get("mode") == "around":
+        return info["recon"] or (info["military"] and info["reg_cc"] == zone["own_cc"])
     foreign_watched = info["reg_cc"] in watch_cc and info["reg_cc"] != zone["own_cc"]
     return info["military"] or foreign_watched or (info["special_type"] and info["reg_cc"] != zone["own_cc"])
 
@@ -261,8 +293,14 @@ def _low(p) -> bool:
     return p[3] == "ground" or (isinstance(p[3], int) and p[3] < 2500 and (p[4] or 999) < 200)
 
 
-def analyse(visit: dict, zone: dict, now: datetime) -> dict:
-    pts = visit["points"]          # [iso, lat, lon, alt, gs, track, inside]
+def _turning(pts: list) -> float:
+    """Total change of heading in degrees: a plane flying circles or racetracks turns a lot."""
+    tracks = [p[5] for p in pts if isinstance(p[5], (int, float))]
+    return sum(abs((b - a + 180) % 360 - 180) for a, b in zip(tracks, tracks[1:]))
+
+
+def analyse(visit: dict, zone: dict, now: datetime, recon: bool = False) -> dict:
+    pts = visit["points"]          # [iso, lat, lon, alt, gs, track, in area, inside border]
     inside = [p for p in pts if p[6]]
     first_in = next(i for i, p in enumerate(pts) if p[6])
     last_in = max(i for i, p in enumerate(pts) if p[6])
@@ -296,22 +334,45 @@ def analyse(visit: dict, zone: dict, now: datetime) -> dict:
         phase, text = "over", f"seen flying over {zn}"
     if landed and left:
         text += ", then left again"
+
+    hours = (parse_date(inside[-1][0]) - parse_date(inside[0][0])).total_seconds() / 3600
+    circling = hours >= 1.5 or _turning(inside) >= 360
+    in_border = any(p[7] if len(p) > 7 else p[6] for p in pts)
+    if zone.get("mode") == "around":
+        if recon:
+            phase, text = ("patrol", f"circled near {zn} for about {max(1, round(hours))} h") if circling \
+                else ("passed", f"flew past {zn}")
+            if in_border:
+                text += " and entered its airspace"
+        elif not in_border:
+            phase, text = "near", f"flew near {zn}"
     return {"phase": phase, "phase_text": text, "airport": landed_at, "landed": landed,
-            "descending": descending, "min_alt": min_alt, "entered": entered, "left": left, "lost": lost}
+            "descending": descending, "min_alt": min_alt, "entered": entered, "left": left, "lost": lost,
+            "hours_in_area": round(hours, 1), "circling": circling}
 
 
-def interest(info: dict, facts: dict, zone: dict, watch_cc: set, visits_30d: int) -> tuple[int, list[str]]:
+def interest(info: dict, facts: dict, zone: dict, watch_cc: set, visits_30d: int,
+             days_7d: int = 1) -> tuple[int, list[str]]:
     score, why = 0, []
+    if info["recon"]:
+        score += 40
+        why.append(f"reconnaissance aircraft: {info['type_name']} ({info['kind']})")
+        if facts.get("circling"):
+            score += 10
+            why.append(f"it stayed in the area for about {max(1, round(facts['hours_in_area']))} h")
+    if days_7d >= 2:
+        score += 15
+        why.append(f"seen near {zone['name']} on {days_7d} of the last 7 days")
     if info["reg_cc"] in watch_cc and info["reg_cc"] != zone["own_cc"]:
         score += 35
         why.append(f"registered in {info['reg_country']} (from its transponder address)")
     if info["military"]:
         score += 35
         why.append("listed as a military aircraft")
-    if info["special_type"]:
+    if info["special_type"] and not info["recon"]:
         score += 20
         why.append(f"aircraft type: {info['type_name']} ({info['kind']})")
-    elif info["kind"]:
+    elif info["kind"] and not info["recon"] and info["operator"]:
         why.append(f"callsign belongs to: {info['operator']} ({info['kind']})")
     if facts["landed"]:
         score += 15
@@ -319,7 +380,7 @@ def interest(info: dict, facts: dict, zone: dict, watch_cc: set, visits_30d: int
     elif facts["descending"]:
         score += 8
         why.append("it descended below 10,000 ft inside the country")
-    if visits_30d >= 2:
+    if visits_30d >= 2 and days_7d < 2:
         score += 10
         why.append(f"same aircraft seen here {visits_30d} times in 30 days")
     return min(score, 95), why
@@ -327,12 +388,33 @@ def interest(info: dict, facts: dict, zone: dict, watch_cc: set, visits_30d: int
 
 def worth_showing(info: dict, facts: dict, zone: dict, watch_cc: set) -> bool:
     """Ordinary foreign passenger jets at cruise height are normal overflights: skip them."""
-    if info["military"] or info["special_type"] or info["kind"] in ("military", "cargo", "government / VIP"):
+    if info["recon"] or info["military"] or info["special_type"] or info["kind"] in ("military", "cargo", "government / VIP"):
         return True
     return facts["landed"] or facts["descending"]
 
 
-def speculation(info: dict, facts: dict, zone: dict) -> dict:
+def recon_speculation(info: dict, facts: dict, zone: dict, days_7d: int) -> dict:
+    zn = zone["name"]
+    when = f" on {days_7d} of the last 7 days" if days_7d >= 2 else ""
+    text = (f"A {info['type_name']} ({info['kind']}) flew near {zn}{when}. Aircraft like this collect information: "
+            "radar pictures, radio and radar signals, or the positions of ships and submarines. "
+            f"The most likely reason is to keep an eye on Russian military activity in and around {zn}. ")
+    if zone.get("context"):
+        text += f"Context: {zone['context'].rstrip('.')}. "
+    text += ("But such patrols over the Baltic Sea have been flown regularly for years, mostly in international "
+             "airspace, so one patrol on its own does not prove that something unusual is going on.")
+    other = ["a routine patrol flown every week", "watching a Russian exercise", "tracking ships or submarines",
+             "training", "showing presence on purpose (the transponder was left on)"]
+    checks = ["Compare with the news: are there reports of Russian exercises or troops and equipment moving?",
+              "See whether the aircraft comes back on the next days (the dashboard counts the days).",
+              "Open the track on adsb.lol to see where it took off and the shape of its route.",
+              "Look for statements from NATO or the country that flies it."]
+    return {"label": "SPECULATION, not verified", "text": text, "other_explanations": other, "checks": checks}
+
+
+def speculation(info: dict, facts: dict, zone: dict, days_7d: int = 1) -> dict:
+    if info["recon"]:
+        return recon_speculation(info, facts, zone, days_7d)
     who = " ".join(x for x in (info["reg_adj"] + "-registered" if info["reg_adj"] else "", info["type_name"] or "aircraft") if x)
     context = zone.get("context", "")
     other = ["regular commercial cargo", "passengers, officials or a diplomatic visit",
@@ -340,8 +422,8 @@ def speculation(info: dict, facts: dict, zone: dict) -> dict:
     if info["military"] or "military" in info["kind"]:
         other.insert(0, "military cooperation, training or a delegation")
     if facts["landed"] or facts["descending"]:
-        text = (f"A {who} came down in {zone['name']}. One possible explanation is that it brought in supplies or "
-                "equipment, for example goods that are hard to get in by sea or by normal trade. ")
+        text = (f"A {who} came down in {zone['name']}. One possible explanation is that it brought in supplies, "
+                "equipment or personnel. ")
         if context:
             text += f"Context: {context.rstrip('.')}. "
         text += "But the position data cannot show what is on board, and there are many ordinary explanations."
@@ -410,7 +492,7 @@ def read_flight_watch(source: dict, discovered_at: str, fetch=None, state_path: 
         for zone in zones:
             if not is_candidate(info, zone, watch_cc):
                 continue
-            inside = in_zone(lat, lon, zone["rings"])
+            inside, in_border = in_area(lat, lon, zone)
             visit = _visit_for(state, h, zone["code"], now)
             near = any(km(lat, lon, q[0], q[1]) <= (q[2] if len(q) > 2 else MAX_RADIUS_NM) * 1.852 for q in zone.get("query_points", []))
             if visit is None and not inside:
@@ -432,7 +514,7 @@ def read_flight_watch(source: dict, discovered_at: str, fetch=None, state_path: 
                 state.setdefault("history", {}).setdefault(f"{h}-{zone['code']}", []).append(discovered_at)
             visit["info"] = info
             visit["last"] = discovered_at
-            pt = [discovered_at, round(lat, 4), round(lon, 4), _alt(ac), ac.get("gs"), ac.get("track"), inside]
+            pt = [discovered_at, round(lat, 4), round(lon, 4), _alt(ac), ac.get("gs"), ac.get("track"), inside, in_border]
             if not visit["points"] or visit["points"][-1][0] != discovered_at:
                 visit["points"].append(pt)
             visit["points"] = visit["points"][-MAX_POINTS:]
@@ -452,12 +534,15 @@ def visits_to_leads(state: dict, zones: list[dict], source: dict, discovered_at:
         zone = by_code.get(v["zone"])
         if zone is None or not any(p[6] for p in v["points"]):
             continue
-        info = v["info"]
-        facts = analyse(v, zone, now)
+        info = {"recon": False, **v["info"]}
+        facts = analyse(v, zone, now, recon=info.get("recon", False))
         if not worth_showing(info, facts, zone, watch_cc):
             continue
-        visits_30d = len(state.get("history", {}).get(f"{v['hex']}-{v['zone']}", []))
-        score, why = interest(info, facts, zone, watch_cc, visits_30d)
+        hist = state.get("history", {}).get(f"{v['hex']}-{v['zone']}", [])
+        visits_30d = len(hist)
+        week = to_iso(now - timedelta(days=7))
+        days_7d = len({t[:10] for t in hist if t >= week} | {v["last"][:10]})
+        score, why = interest(info, facts, zone, watch_cc, visits_30d, days_7d)
         last = v["points"][-1]
         first_in = next(p for p in v["points"] if p[6])
         start = parse_date(v["start"])
@@ -465,17 +550,18 @@ def visits_to_leads(state: dict, zones: list[dict], source: dict, discovered_at:
         place = (f"near {facts['airport']}, {zone['name']}" if facts["airport"] else zone["name"])
         flight = {
             **{k: info[k] for k in ("hex", "callsign", "reg", "type", "type_name", "kind", "operator",
-                                   "reg_country", "military")},
+                                   "reg_country", "military", "recon")},
             "zone": zone["name"], "zone_code": zone["code"], **facts,
             "first_seen": v["start"], "first_inside": first_in[0], "last_seen": v["last"],
             "last_position": {"lat": last[1], "lon": last[2], "alt": last[3], "speed_kt": last[4], "track": last[5]},
             "path": [[p[2], p[1]] for p in v["points"]],
-            "reasons": why, "interest": score, "visits_30d": visits_30d,
+            "reasons": why, "interest": score, "visits_30d": visits_30d, "days_7d": days_7d,
+            "news_keywords": zone.get("news_keywords", []),
             "context": zone.get("context", ""),
             "coverage_note": zone.get("coverage_note", "") or (
                 "Tracking depends on volunteer receivers. Aircraft can switch off their transponder, "
                 "and some areas have no coverage, so many flights are never seen."),
-            "speculation": speculation(info, facts, zone),
+            "speculation": speculation(info, facts, zone, days_7d),
             "track_url": url.split("#")[0],
             "data_credit": "adsb.lol (ODbL)",
         }
@@ -485,6 +571,32 @@ def visits_to_leads(state: dict, zones: list[dict], source: dict, discovered_at:
             "event_time": v["last"], "data_status": "automatic",
         }))
     return leads
+
+
+def _mentions(text: str, keyword: str) -> bool:
+    """keyword "Iran+blockade" means: both words appear."""
+    low = " " + text.lower() + " "
+    return all(re.search(r"(?<![\w-])" + re.escape(k.strip().lower()), low) for k in keyword.split("+"))
+
+
+def link_news(events: list[dict], limit: int = 3) -> int:
+    """Puts news headlines about the same place next to each flight (by the zone's news_keywords),
+    for example reports of Russian troops moving to Kaliningrad next to a spy plane circling there.
+    Being in the news at the same time does NOT mean the flight has to do with it."""
+    news = [e for e in events if not e.get("flight")]
+    linked = 0
+    for e in events:
+        fl = e.get("flight")
+        if not fl or not fl.get("news_keywords"):
+            continue
+        hits = [n for n in news if any(_mentions(" ".join([n["headline"]] + [l["title"] for l in n["leads"][:5]]), k)
+                                       for k in fl["news_keywords"])]
+        hits.sort(key=lambda n: (n.get("independent_origins", 0), n.get("last_seen", "")), reverse=True)
+        fl["related_news"] = [{"title": n["headline"], "url": n["leads"][0]["url"],
+                               "publisher": n["leads"][0].get("publisher") or n["leads"][0].get("source_name", ""),
+                               "sources": n.get("independent_origins", 1)} for n in hits[:limit]]
+        linked += bool(hits)
+    return linked
 
 
 wrm_sources.READERS["flight_watch"] = read_flight_watch

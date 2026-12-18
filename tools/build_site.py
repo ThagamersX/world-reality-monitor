@@ -98,7 +98,7 @@ def slim(event: dict, idx: int, now: datetime) -> dict:
 FLIGHT_FIELDS = ("hex", "callsign", "reg", "type", "type_name", "kind", "operator", "reg_country", "military",
                  "zone", "phase", "phase_text", "airport", "first_seen", "first_inside", "last_seen", "min_alt",
                  "last_position", "path", "reasons", "interest", "visits_30d", "context", "coverage_note",
-                 "speculation", "track_url", "data_credit")
+                 "speculation", "track_url", "data_credit", "recon", "hours_in_area", "days_7d", "related_news")
 
 
 def slim_flight(event: dict) -> dict | None:
@@ -109,6 +109,7 @@ def slim_flight(event: dict) -> dict | None:
     out = {k: fl.get(k) for k in FLIGHT_FIELDS if fl.get(k) not in (None, "", [])}
     if not str(out.get("track_url", "")).startswith("https://"):
         out.pop("track_url", None)
+    out["related_news"] = [n for n in out.get("related_news", []) if str(n.get("url", "")).startswith("http")]
     return out
 
 
