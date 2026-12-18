@@ -4,3 +4,6 @@ _site/
 __pycache__/
 *.pyc
 _site_local/
+video/output/
+video/stemmen/
+video/cache/

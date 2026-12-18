@@ -1,0 +1,10 @@
+Achtergrondmuziek (optioneel)
+
+Zet hier 1 of meer muziekbestanden (.mp3, .wav, .m4a, .ogg). De video-maker kiest er telkens
+een en zet die heel stil onder de stem (de muziek wordt automatisch zachter als er gesproken wordt).
+
+Gebruik ALLEEN muziek die je mag gebruiken, bijvoorbeeld uit de YouTube Audio Library
+(studio.youtube.com > Audiobibliotheek, kies "Geen naamsvermelding vereist").
+Muziek uit TikTok, Spotify of van artiesten mag NIET: dan wordt je video geblokkeerd.
+
+Rustige, neutrale nummers passen het best bij nieuws.

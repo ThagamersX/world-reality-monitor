@@ -26,6 +26,10 @@ Elke kaart op het dashboard toont bovenaan een foto (code: `scanner/wrm_media.py
 
 Video's van ter plaatse (Telegram, Bluesky) staan als link onder de titel. Deze persfoto's zijn auteursrechtelijk beschermd: ze komen daarom **niet** op de openbare nieuwssite, alleen op je dashboard achter het wachtwoord.
 
+## Video's voor TikTok en YouTube Shorts
+
+`video/` maakt van elk AI-concept een korte Engelse video in een rustige nieuwsstijl: echte beelden van de gebeurtenis (USGS ShakeMap, NASA-satellietfoto, vrije foto's van Wikimedia Commons), kaart, ondertitels per zin, en je eigen stem of een natuurlijke computerstem. Gratis en lokaal. Er wordt niets geüpload: jij keurt elke video goed en uploadt zelf. Zie `video/LEESMIJ.md`.
+
 ## Wachtwoord
 
 Het dashboard is versleuteld met het wachtwoord in de GitHub-instelling **Settings > Secrets and variables > Actions > `WRM_SITE_PASSWORD`**.
