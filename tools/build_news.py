@@ -14,6 +14,8 @@ person put in that folder. An article is a Markdown file with a small header:
     category: Disasters
     summary: One sentence shown under the title and in Google.
     location: Japan                 (optional)
+    author: Jane Doe                (optional, shown as "By Jane Doe"; default: the newsroom)
+    updated: 2026-12-15 18:05       (optional, shown as "Updated ..." in the byline)
     image: https://...              (optional, a freely licensed photo)
     image_credit: Photo: Name, CC BY-SA 4.0, via Wikimedia Commons   (required with image)
     image_link: https://commons.wikimedia.org/wiki/File:...          (optional)
@@ -51,17 +53,21 @@ from urllib.parse import parse_qs, quote, urlparse
 
 import markdown
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scanner"))
+try:
+    from wrm_style import find_tells
+except ImportError:  # the scanner folder is optional for the news site
+    find_tells = lambda text: []
+
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
           "September", "October", "November", "December"]
-CAT_COLORS = {"conflict": "#ff5d4d", "security": "#ff5d4d", "war": "#ff5d4d", "disaster": "#ffc24b",
-              "geopolitic": "#7cb8ff", "politic": "#7cb8ff", "econom": "#3ee6c4", "business": "#3ee6c4",
-              "humanitarian": "#c79bff", "climate": "#3ee6c4", "science": "#c79bff", "tech": "#c79bff"}
 # Sentences site/publish.js puts in a new article: the article is not published while one is still there.
-PLACEHOLDERS = ("Write two or three sentences here in your own words", "Schrijf hier in je eigen woorden",
+PLACEHOLDERS = ("Write the story here in your own words", "Then the details: who says what",
+                "Write two or three sentences here in your own words", "Schrijf hier in je eigen woorden",
                 "Write the confirmed facts here in your own words", "Early claims, numbers that do not match")
 # A last section with one of these headings is the "how we verified" note: it is shown folded
 # at the bottom of the article instead of as part of the story.
-SOURCES_HEADING = re.compile(r"<h2>\s*(?:sources?(?: and verification)?|how we verified(?: this story)?|bronnen)\s*:?\s*</h2>", re.I)
+SOURCES_HEADING = re.compile(r"<h2>\s*(?:sources?(?: and verification)?|how we (?:verified|reported)(?: this story)?|bronnen)\s*:?\s*</h2>", re.I)
 KEY_ALIASES = {"titel": "title", "datum": "date", "categorie": "category", "samenvatting": "summary",
                "afbeelding": "image", "afbeelding_bron": "image_credit", "locatie": "location"}
 e = lambda s: html.escape(str(s or ""), quote=True)
@@ -116,6 +122,9 @@ def read_article(path: Path) -> dict:
         body_html = body_html[:found[-1].start()].rstrip()
     text = re.sub(r"<[^>]+>", " ", body_html)
     words = len(text.split())
+    tells = find_tells(meta["title"] + " " + html.unescape(text))
+    if tells:
+        print(f"::warning file={path}::Klinkt als AI-tekst, herschrijf: {', '.join(tells)}")
     summary = meta.get("summary") or " ".join(html.unescape(text).split())[:180]
     img = meta.get("image", "")
     link = meta.get("image_link", "")
@@ -125,6 +134,7 @@ def read_article(path: Path) -> dict:
     return {
         "slug": slugify(re.sub(r"^\d{4}-\d{2}-\d{2}-", "", path.stem)), "title": meta["title"], "date": when,
         "cat": meta.get("category", "World"), "summary": summary, "place": meta.get("location", ""),
+        "author": meta.get("author", ""), "updated": parse_date(meta.get("updated", "")),
         "image": img if img.startswith("https://") else "", "image_credit": meta.get("image_credit", ""),
         "image_link": link if link.startswith("https://") else "", "image_caption": meta.get("image_caption", ""),
         "video": video_embed(meta.get("video", "")), "video_credit": meta.get("video_credit", ""),
@@ -177,7 +187,7 @@ def embed_html(a: dict) -> str:
     cap = f"<figcaption>{e(a['embed_credit'])}</figcaption>" if a.get("embed_credit") else ""
     if p["kind"] == "telegram":
         inner = (f'<script async src="https://telegram.org/js/telegram-widget.js?22" data-telegram-post="{e(p["post"])}" '
-                 f'data-width="100%" data-dark="1"></script><noscript><a href="{e(p["url"])}">{e(p["url"])}</a></noscript>')
+                 f'data-width="100%" data-dark="0"></script><noscript><a href="{e(p["url"])}">{e(p["url"])}</a></noscript>')
     elif p["actor"].startswith("did:"):
         inner = (f'<blockquote class="bluesky-embed" data-bluesky-uri="at://{e(p["actor"])}/app.bsky.feed.post/{e(p["rkey"])}">'
                  f'<p><a href="{e(p["url"])}" target="_blank" rel="noopener">View the post on Bluesky</a></p></blockquote>'
@@ -191,18 +201,7 @@ def embed_html(a: dict) -> str:
 
 def nl_date(d: datetime, with_time: bool = False) -> str:
     s = f"{MONTHS[d.month - 1]} {d.day}, {d.year}"
-    return s + (f", {d:%H:%M} UTC" if with_time and (d.hour or d.minute) else "")
-
-
-def cat_color(cat: str) -> str:
-    low = cat.lower()
-    return next((c for k, c in CAT_COLORS.items() if k in low), "#3ee6c4")
-
-
-def brand_html(name: str) -> str:
-    """Brand name with the last word in the accent colour (Globe Watch <span>Now</span>)."""
-    head, _, last = name.rpartition(" ")
-    return f"{e(head)} <span>{e(last)}</span>" if head else e(name)
+    return s + (f", {d:%H:%M} GMT" if with_time and (d.hour or d.minute) else "")
 
 
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
@@ -211,17 +210,17 @@ DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sun
 def masthead(cfg: dict, root: str, cur: str | None, big: bool) -> str:
     """Newspaper masthead: dateline, name, slogan and a row of sections (one per category)."""
     now = datetime.now(timezone.utc)
-    date = f"{DAYS[now.weekday()]} {now.day} {MONTHS[now.month - 1]} {now.year}"
+    date = f"{DAYS[now.weekday()]}, {MONTHS[now.month - 1]} {now.day}, {now.year}"
     secs = [("Top stories", root, cur is None and big)] + [
         (c, f"{root}category/{slugify(c)}/", c == cur) for c in cfg.get("_cats", [])]
-    secs.append(("How we work", f"{root}about/", False))
+    secs.append(("About us", f"{root}about/", False))
     links = "".join(f'<a href="{h}"{" aria-current=page" if on else ""}>{e(t)}</a>' for t, h, on in secs)
     name = (f'<a class="mname" href="{root}"><img src="{root}logo.svg" alt="" width="56" height="56">'
-            f'<span>{brand_html(cfg["name"])}</span></a>')
+            f'<span>{e(cfg["name"])}</span></a>')
     if not big:
         return f"""<header class="mast compact"><div class="wrap mrow">{name}<nav class="secs" aria-label="Sections">{links}</nav></div></header>"""
     return f"""<header class="mast"><div class="wrap">
-  <div class="dateline"><span>{date}</span><span class="upd">Updated {now:%H:%M} UTC</span><span class="hide-s">Every story checked by a person</span></div>
+  <div class="dateline"><span>{date}</span><span>Last updated {now:%H:%M} GMT</span></div>
   {name}
   <p class="motto">{e(cfg['headline'])}</p>
   <nav class="secs" aria-label="Sections">{links}</nav>
@@ -252,7 +251,7 @@ def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, o
 <meta property="og:url" content="{e(url)}">
 {f'<meta property="og:image" content="{e(image)}">' if image else ''}
 <meta name="twitter:card" content="{'summary_large_image' if image else 'summary'}">
-<meta name="theme-color" content="#05080c">
+<meta name="theme-color" content="#ffffff">
 <link rel="alternate" type="application/rss+xml" title="{e(cfg['name'])}" href="{root}feed.xml">
 <link rel="icon" href="{root}icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="{root}apple-touch-icon.png">
@@ -265,9 +264,9 @@ def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, o
 <footer class="wrap">
   <div class="fgrid">
     <div><b class="fbrand">{e(cfg['name'])}</b><p>{e(cfg['tagline'])}</p></div>
-    <div><a href="{root}about/">How we work</a><a href="{root}privacy/">Privacy</a><a href="{root}feed.xml">RSS</a></div>
+    <div><a href="{root}about/">About us</a><a href="{root}about/#corrections">Corrections</a><a href="{root}privacy/">Privacy</a><a href="{root}feed.xml">RSS</a></div>
   </div>
-  <p class="fine">© {datetime.now(timezone.utc).year} {e(cfg['name'])}. Every article is checked and approved by a person before it is published.</p>
+  <p class="fine">© {datetime.now(timezone.utc).year} {e(cfg['name'])}</p>
 </footer>
 </body>
 </html>
@@ -277,7 +276,7 @@ def page(cfg: dict, *, root: str, title: str, desc: str, path: str, body: str, o
 def thumb(a: dict, root: str) -> str:
     if a["image"]:
         return f'<div class="thumb"><img src="{e(a["image"])}" alt="" loading="lazy"></div>'
-    return (f'<div class="thumb gen" style="--c:{cat_color(a["cat"])}"><span>{e(a["place"] or a["cat"])}</span></div>')
+    return ""
 
 
 def card(a: dict, root: str, big: bool = False, img: bool = True, text: bool = True) -> str:
@@ -289,30 +288,39 @@ def card(a: dict, root: str, big: bool = False, img: bool = True, text: bool = T
 
 
 def kicker(a: dict) -> str:
-    place = f' · {e(a["place"])}' if a["place"] else ""
-    return f'<span class="kicker" style="--c:{cat_color(a["cat"])}">{e(a["cat"])}{place}</span>'
+    return f'<span class="kicker">{e(a["cat"])}</span>'
 
 
 def byline_short(a: dict) -> str:
-    return (f'<span class="meta"><span class="ok">✓ Checked</span><time datetime="{a["date"].isoformat()}">'
-            f'{nl_date(a["date"])}</time><span>{a["minutes"]} min read</span></span>')
+    place = f'{e(a["place"])} · ' if a["place"] else ""
+    return f'<span class="meta">{place}<time datetime="{a["date"].isoformat()}">{nl_date(a["date"])}</time></span>'
+
+
+def author_line(a: dict, cfg: dict) -> str:
+    who = a["author"] or f'{cfg["name"]} staff'
+    upd = ""
+    if a["updated"] and a["updated"] > a["date"]:
+        upd = f' · Updated <time datetime="{a["updated"].isoformat()}">{nl_date(a["updated"], True)}</time>'
+    return (f'<div class="byline"><span class="by">By {e(who)}</span>'
+            f'<span>{e(a["place"]) + " · " if a["place"] else ""}<time datetime="{a["date"].isoformat()}">{nl_date(a["date"], True)}</time>{upd}</span></div>')
 
 
 def latest(arts: list[dict], root: str) -> str:
-    items = "".join(f'<li><a href="{root}{a["slug"]}/">{e(a["title"])}</a><time datetime="{a["date"].isoformat()}">'
-                    f'{nl_date(a["date"], True)}</time></li>' for a in arts[:6])
+    today = datetime.now(timezone.utc).date()
+    when = lambda d: f"{d:%H:%M}" if d.date() == today else f"{MONTHS[d.month - 1][:3]} {d.day}"
+    items = "".join(f'<li><time datetime="{a["date"].isoformat()}">{when(a["date"])}</time>'
+                    f'<a href="{root}{a["slug"]}/">{e(a["title"])}</a></li>' for a in arts[:6])
     return f'<aside class="latest"><h2>Latest</h2><ol>{items}</ol></aside>'
 
 
 def section(title: str, href: str, arts: list[dict], root: str) -> str:
-    return (f'<section class="sect"><h2 class="shead"><a href="{href}">{e(title)} <span>→</span></a></h2>'
+    return (f'<section class="sect"><h2 class="shead"><a href="{href}">{e(title)}</a></h2>'
             f'<div class="cols">{"".join(card(a, root) for a in arts)}</div></section>')
 
 
 def render_index(cfg: dict, arts: list[dict], cats: list[str], cur: str | None, root: str) -> str:
     if not arts:
-        main = """<div class="empty"><h2>The first stories are coming soon</h2>
-<p>Only reports that a person has checked appear here. Check back soon.</p></div>"""
+        main = """<div class="empty"><p>No stories have been published yet.</p></div>"""
     else:
         # Front page like a newspaper: lead story, two more, the latest headlines, then one section per topic.
         side = arts[1:3]
@@ -336,7 +344,7 @@ def render_index(cfg: dict, arts: list[dict], cats: list[str], cur: str | None, 
         elif rest:
             main += f'<section class="sect"><div class="cols">{"".join(card(a, root) for a in rest)}</div></section>'
     title = cfg["name"] if cur is None else f"{cur}"
-    hero = "" if cur is None else f"""<header class="wrap sechero"><span class="kicker" style="--c:{cat_color(cur)}">Section</span><h1>{e(cur)}</h1></header>"""
+    hero = "" if cur is None else f"""<header class="wrap sechero"><h1>{e(cur)}</h1></header>"""
     body = f'{hero}<main class="wrap">{main}</main>'
     path = "" if cur is None else f"category/{slugify(cur)}/"
     return page(cfg, root=root, title=title, desc=cfg["tagline"], path=path, body=body, cur=cur, big=cur is None)
@@ -346,6 +354,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
     url = cfg["base_url"] + a["slug"] + "/"
     ld = {"@context": "https://schema.org", "@type": "NewsArticle", "headline": a["title"][:110],
           "datePublished": a["date"].isoformat(), "description": a["summary"], "mainEntityOfPage": url,
+          "author": {"@type": "Person" if a["author"] else "Organization", "name": a["author"] or cfg["name"]},
           "publisher": {"@type": "Organization", "name": cfg["name"]}, "inLanguage": cfg.get("language", "en")}
     if a["image"]:
         ld["image"] = [a["image"]]
@@ -369,12 +378,12 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
                f'{f"<figcaption>{e(a['video_credit'])}</figcaption>" if a["video_credit"] else ""}</figure>')
     sources = ""
     if a["sources_html"]:
-        sources = (f'<details class="sources"><summary>How we verified this story</summary>'
+        sources = (f'<details class="sources"><summary>Sources</summary>'
                    f'<div class="prose">{a["sources_html"]}</div></details>')
     more = ""
     if others:
-        more = f'<section class="more"><h2>More news</h2><div class="grid">{"".join(card(o, root) for o in others[:3])}</div></section>'
-    share = (f'<div class="share"><span>Share</span>'
+        more = f'<section class="more"><h2>More from {e(cfg["name"])}</h2><div class="grid">{"".join(card(o, root) for o in others[:3])}</div></section>'
+    share = (f'<div class="share"><span>Share this story</span>'
              f'<a href="https://wa.me/?text={e(_q(a["title"] + " " + url))}" target="_blank" rel="noopener">WhatsApp</a>'
              f'<a href="https://www.facebook.com/sharer/sharer.php?u={e(_q(url))}" target="_blank" rel="noopener">Facebook</a>'
              f'<a href="https://x.com/intent/post?url={e(_q(url))}&amp;text={e(_q(a["title"]))}" target="_blank" rel="noopener">X</a>'
@@ -384,7 +393,7 @@ def render_article(cfg: dict, a: dict, others: list[dict], root: str) -> str:
   {kicker(a)}
   <h1>{e(a['title'])}</h1>
   <p class="dek">{e(a['summary'])}</p>
-  <div class="byline"><span class="check">✓</span> Checked and approved by our editors{f' · {e(a["place"])}' if a['place'] else ''} · {nl_date(a['date'], True)}</div>
+  {author_line(a, cfg)}
   {fig}
   <div class="prose">{a['html']}</div>
   {vid}
@@ -403,7 +412,7 @@ def _q(s: str) -> str:
 
 
 def render_static(cfg: dict, root: str, slug: str, title: str, md_text: str) -> str:
-    body = f'<main class="wrap"><article class="story"><h1>{e(title)}</h1><div class="prose">{markdown.markdown(md_text)}</div></article></main>'
+    body = f'<main class="wrap"><article class="story"><h1>{e(title)}</h1><div class="prose">{markdown.markdown(md_text, extensions=["extra"])}</div></article></main>'
     return page(cfg, root=root, title=title, desc=title, path=f"{slug}/", body=body)
 
 
@@ -465,7 +474,7 @@ def main() -> int:
     for a in arts:
         others = [o for o in arts if o is not a]
         write(dest / a["slug"] / "index.html", render_article(cfg, a, others, "../"))
-    for slug, title in (("about", "How we work"), ("privacy", "Privacy")):
+    for slug, title in (("about", "About us"), ("privacy", "Privacy")):
         write(dest / slug / "index.html",
               render_static(cfg, "../", slug, title, (tpl_dir / f"{slug}.md").read_text(encoding="utf-8")))
     write(dest / "feed.xml", feed(cfg, arts))

@@ -16,8 +16,6 @@ function klass(e) {
   return "gray";
 }
 const BADGE = {coral:"hot", mint:"ok", blue:"blu", amber:"amb", gray:""};
-const CAT_ICON = {war:"⚔️", politics:"🏛️", diplomacy:"🤝", economy:"📊", markets:"📈", energy:"⚡", disaster:"🌋",
-  accident:"🚨", crime:"🚔", humanitarian:"🆘", health:"🩺", climate:"🌍", science:"🔬", other:"•"};
 
 const fmtTime = iso => {
   if (!iso) return "";
@@ -179,7 +177,7 @@ function renderTicker() {
     .sort((a, b) => (b.is_new - a.is_new) || new Date(b.last_seen) - new Date(a.last_seen)).slice(0, 12);
   if (!pick.length) { $("#ticker").hidden = true; return; }
   const items = pick.map(e => `<button data-t="${esc(e.id)}"><i>${esc(ago(e.last_seen).replace(" ago", ""))}</i>${esc(e.title)}</button>`).join("");
-  $("#ticker").innerHTML = `<b>● LIVE</b><div class="tw"><div class="tt" style="--dur:${Math.max(30, pick.length * 7)}s">${items}${items}</div></div>`;
+  $("#ticker").innerHTML = `<b>Latest</b><div class="tw"><div class="tt" style="--dur:${Math.max(30, pick.length * 7)}s">${items}${items}</div></div>`;
   $("#ticker").hidden = false;
   $("#ticker").onclick = ev => {
     const b = ev.target.closest("[data-t]"); if (!b) return;
@@ -210,7 +208,7 @@ function renderChips() {
   pool.forEach(e => e.categories.forEach(c => counts[c] = (counts[c] || 0) + 1));
   const cats = Object.keys(DATA.categories).filter(c => counts[c] || F.cats.has(c));
   $("#catchips").innerHTML = `<button data-c="" aria-pressed="${F.cats.size === 0}">All topics</button>` +
-    cats.map(c => `<button data-c="${esc(c)}" aria-pressed="${F.cats.has(c)}">${CAT_ICON[c] || ""} ${esc(DATA.categories[c])} <small>${counts[c] || 0}</small></button>`).join("");
+    cats.map(c => `<button data-c="${esc(c)}" aria-pressed="${F.cats.has(c)}">${esc(DATA.categories[c])} <small>${counts[c] || 0}</small></button>`).join("");
   $("#catchips").onclick = ev => {
     const b = ev.target.closest("button"); if (!b) return;
     const c = b.dataset.c;
@@ -223,19 +221,20 @@ function renderChips() {
 
 const VERDICT = {bevestigd: ["Confirmed", "ok"], grotendeels_bevestigd: ["Mostly confirmed", "ok"],
   onbevestigd: ["Unconfirmed", "amb"], betwist: ["Disputed", "hot"], waarschijnlijk_onjuist: ["Probably false", "hot"]};
-const CLAIM = {bevestigd: "✅", claim_van_partij: "🗣️", onbevestigd: "❓", betwist: "⚠️"};
+const CLAIM = {bevestigd: ["confirmed", "ok"], claim_van_partij: ["claim", "blu"], onbevestigd: ["unconfirmed", "amb"], betwist: ["disputed", "hot"]};
+const claimTag = st => { const [l, c] = CLAIM[st] || [st || "", ""]; return l ? `<span class="ctag ${c}">${esc(l)}</span>` : ""; };
 function aiBlock(e) {
   const a = e.ai; if (!a) return "";
   const [label, cls] = VERDICT[a.oordeel] || [a.oordeel, ""];
-  const claims = (a.claims || []).map(c => `<li>${CLAIM[c.status] || ""} ${esc(c.claim)}</li>`).join("");
-  const todo = (a.nog_te_controleren || []).map(x => `<li>☐ ${esc(x)}</li>`).join("");
+  const claims = (a.claims || []).map(c => `<li>${claimTag(c.status)} ${esc(c.claim)}</li>`).join("");
+  const todo = (a.nog_te_controleren || []).map(x => `<li>${esc(x)}</li>`).join("");
   const warn = [...(a.kopie_van_persbureau ? ["Most sources repeat one wire agency story."] : []), ...(a.waarschuwingen || [])]
-    .map(w => `<li>⚠️ ${esc(w)}</li>`).join("");
-  const conflicts = (a.tegenstrijdigheden || []).map(t => `<li>↔️ <b>${esc(t.door)}:</b> ${esc(t.claim)} <i>But:</i> ${esc(t.ander_bewijs)}</li>`).join("");
+    .map(w => `<li><span class="ctag hot">warning</span> ${esc(w)}</li>`).join("");
+  const conflicts = (a.tegenstrijdigheden || []).map(t => `<li><b>${esc(t.door)}:</b> ${esc(t.claim)} <i>But:</i> ${esc(t.ander_bewijs)}</li>`).join("");
   const art = a.article;
   const script = art ? (art.videoscript || []).map(s => `<li><b>${esc(s.tijd)}</b> ${esc(s.tekst)} <span class="src">${esc(s.beeld)}</span></li>`).join("") : "";
-  const artHtml = art ? `<details><summary>🤖 AI draft: article and video script</summary>
-      <p class="small">Draft, not published. Review and approve first.</p>
+  const artHtml = art ? `<details><summary>Draft article and video script</summary>
+      <p class="small">Machine draft, not published. Rewrite and check it before it goes anywhere.</p>
       <h4>${esc(art.titel)}</h4><p><b>${esc(art.intro)}</b></p>
       <div style="white-space:pre-wrap">${esc(art.artikel)}</div>
       ${(art.tegenstrijdig || []).length ? `<p><b>Where the accounts differ:</b></p><ul>${art.tegenstrijdig.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
@@ -244,23 +243,23 @@ function aiBlock(e) {
       <p><b>YouTube:</b> ${esc(art.youtube_titel)}</p><div class="small" style="white-space:pre-wrap">${esc(art.youtube_beschrijving)}</div>
       <p><b>TikTok:</b> ${esc(art.tiktok_tekst)} ${esc((art.hashtags || []).join(" "))}</p>
     </details>` : "";
-  return `<details><summary>🤖 AI verification: <span class="badge ${cls}">${esc(label)}</span> ${esc(a.zekerheid)}% sure</summary>
+  return `<details><summary>Automated check: <span class="badge ${cls}">${esc(label)}</span> ${esc(a.zekerheid)}% sure</summary>
       <p>${esc(a.samenvatting)}</p><ul>${claims}${warn}</ul>
       ${conflicts ? `<p><b>Does not match other evidence (show both sides):</b></p><ul>${conflicts}</ul>` : ""}
       ${todo ? `<p><b>Still to check:</b></p><ul>${todo}</ul>` : ""}
-      <p class="small">${esc(a.model || "")} · ${esc(fmtTime(a.checked_at))} · a tool, not a final verdict</p>
+      <p class="small">${esc(a.model || "")} · ${esc(fmtTime(a.checked_at))} · a first pass, not a final verdict</p>
     </details>${artHtml}`;
 }
 
 /* ---------- a photo on every card ---------- */
 // 1. A photo the source attached to its report (shown from the source's own server, with its name).
 // 2. Otherwise a free photo of the place from Wikimedia Commons, clearly marked "File photo".
-// 3. Otherwise a coloured tile with the topic icon.
+// 3. Otherwise a plain grey box that says there is no photo.
 function photo(e) {
   const m = e.media;
   if (m?.image) {
     const who = esc(m.credit || "the source");
-    const cap = m.scene ? `📷 From the scene (not verified) · © ${who} ↗` : `📷 Photo from the report · © ${who} ↗`;
+    const cap = m.scene ? `From the scene, not verified · © ${who}` : `Photo from the report · © ${who}`;
     return `<figure class="evimg" data-ph="${esc(e.id)}"><a href="${esc(safeUrl(m.link || m.image))}" target="_blank" rel="noopener noreferrer">
       <img src="${esc(m.image)}" alt="${esc(m.alt || "")}" loading="lazy" referrerpolicy="no-referrer"></a>
       <figcaption>${cap}</figcaption></figure>`;
@@ -268,19 +267,18 @@ function photo(e) {
   return placeholder(e);
 }
 function placeholder(e) {
-  const icon = CAT_ICON[e.categories[0]] || "🌍";
-  return `<figure class="evimg ph" data-ph="${esc(e.id)}" data-place="1"><div class="phbox">${icon}</div>
-    <figcaption>${e.loc ? "Looking for a photo of the place…" : "No photo yet"}</figcaption></figure>`;
+  return `<figure class="evimg ph" data-ph="${esc(e.id)}" data-place="1"><div class="phbox"></div>
+    <figcaption>${e.loc ? "Looking for a photo of the place…" : "No photo"}</figcaption></figure>`;
 }
 async function fillPlace(fig) {
   const e = DATA.events.find(x => x.id === fig.dataset.ph);
-  if (!e?.loc || !window.WRMMedia) { fig.querySelector("figcaption").textContent = "No photo yet"; return; }
+  if (!e?.loc || !window.WRMMedia) { fig.querySelector("figcaption").textContent = "No photo"; return; }
   const p = await window.WRMMedia.placePhoto(e).catch(() => null);
   if (!fig.isConnected) return;
-  if (!p) { fig.querySelector("figcaption").textContent = "No photo yet"; return; }
+  if (!p) { fig.querySelector("figcaption").textContent = "No photo found"; return; }
   fig.classList.remove("ph");
   fig.innerHTML = `<a href="${esc(safeUrl(p.link))}" target="_blank" rel="noopener noreferrer"><img src="${esc(p.url)}" alt="${esc(p.place)}" loading="lazy"></a>
-    <figcaption>🗂️ File photo of ${esc(p.place)}, not of this event · ${esc(p.credit)}</figcaption>`;
+    <figcaption>File photo of ${esc(p.place)}, not of this event · ${esc(p.credit)}</figcaption>`;
 }
 const photoWatch = "IntersectionObserver" in window ? new IntersectionObserver(entries => {
   for (const en of entries) if (en.isIntersecting) { photoWatch.unobserve(en.target); fillPlace(en.target); }
@@ -294,13 +292,13 @@ function hydratePhotos() {
 function videoLinks(e) {
   const v = e.videos || [];
   if (!v.length) return "";
-  return `<p class="vids">▶ Video from the scene (unverified): ${v.map(x =>
+  return `<p class="vids">Video from the scene (unverified): ${v.map(x =>
     `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.credit)}</a>`).join(" · ")}</p>`;
 }
 
 function card(e) {
   const k = klass(e);
-  const tags = e.categories.map(c => `<span class="tag">${CAT_ICON[c] || ""} ${esc(DATA.categories[c] || c)}</span>`).join("");
+  const tags = e.categories.map(c => `<span class="tag">${esc(DATA.categories[c] || c)}</span>`).join("");
   const warn = e.level === 3 ? `<span class="badge hot">Level 3: needs approval${e.sensitive.length ? " (" + esc(e.sensitive.join(", ")) + ")" : ""}</span>` : "";
   const unclear = e.unclear ? `<span class="badge amb">Unclear</span>` : "";
   const leads = e.leads.map(l => `<li><time>${esc(fmtTime(l.published_date || l.first_seen_by_wrm))}</time>
@@ -310,15 +308,15 @@ function card(e) {
     ? `<p class="orig">Original headline: “${esc(e.original_headline)}”</p>` : "";
   return `<article class="ev" id="${esc(e.id)}">
     ${photo(e)}
-    <div class="row">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}" title="${esc(e.status_explain)}">${esc(e.status_label)}</span>${warn}${unclear}</div>
+    <div class="row">${e.is_new ? `<span class="badge new">New</span>` : ""}<span class="badge ${BADGE[k]}" title="${esc(e.status_explain)}">${esc(e.status_label)}</span>${warn}${unclear}</div>
     <div class="tags">${tags}</div>
     <h3>${esc(e.title)}</h3>
     ${videoLinks(e)}
-    ${e.flash && e.is_new ? `<p class="small">Flash (post after checking): ${esc(e.flash)}</p>` : ""}
+    ${e.flash && e.is_new ? `<p class="small">Quick post, after you open the source: ${esc(e.flash)}</p>` : ""}
     <div class="know"><b>What we know</b><p>${esc(e.summary)}</p><p class="small">${esc(e.status_explain)}</p>${orig}</div>
-    <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `📍 ${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
+    <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, +e.score || 0))}%"></i></div></div>
-    ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Show on map →</button>` : ""}
+    ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Show on map</button>` : ""}
     ${aiBlock(e)}
     <details><summary>${e.leads.length} report${e.leads.length === 1 ? "" : "s"} with links</summary><ul class="leads">${leads}</ul></details>
   </article>`;
@@ -330,11 +328,11 @@ const CAT_COLOR = {war: COLORS.coral, disaster: COLORS.coral, accident: COLORS.c
 function row(e) {
   const k = klass(e), c0 = e.categories[0];
   const th = e.media?.image
-    ? `<img src="${esc(e.media.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`
-    : (CAT_ICON[c0] || "🌍");
+    ? `<span class="th"><img src="${esc(e.media.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></span>`
+    : "";
   return `<button class="erow" role="option" data-id="${esc(e.id)}" aria-selected="${e.id === SEL}" style="--c:${CAT_COLOR[c0] || COLORS.mint};--s:${Math.max(0, Math.min(100, +e.score || 0)) / 100}">
-    <span class="th">${th}</span>
-    <span><span class="m">${e.is_new ? `<span class="badge new">NEW</span>` : ""}<span class="badge ${BADGE[k]}">${esc(e.status_label)}</span>${e.level === 3 ? `<span class="badge hot">L3</span>` : ""}<span>${esc(ago(e.last_seen))}</span></span>
+    ${th}
+    <span><span class="m">${e.is_new ? `<span class="badge new">New</span>` : ""}<span class="badge ${BADGE[k]}">${esc(e.status_label)}</span>${e.level === 3 ? `<span class="badge hot">L3</span>` : ""}<span>${esc(ago(e.last_seen))}</span></span>
     <h3>${esc(e.title)}</h3>
     <span class="m"><span class="cat">${esc(DATA.categories[c0] || c0 || "")}</span>${e.loc ? `<span>· ${esc(e.loc.label.split(",")[0])}</span>` : ""}<span>· ${esc(e.origins ?? e.leads.length)} src</span></span></span>
     <span class="sbar"></span></button>`;
@@ -425,7 +423,7 @@ function initMap() {
     for (const [id, paint] of Object.entries(RECOLOR)) {
       if (map.getLayer(id)) for (const [p, v] of Object.entries(paint)) { try { map.setPaintProperty(id, p, v); } catch {} }
     }
-    try { map.setSky({"sky-color": "#0a1630", "horizon-color": "#3ee6c4", "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 1, 5, 0.6, 8, 0]}); } catch {}
+    try { map.setSky({"sky-color": "#070b10", "horizon-color": "#1b2a36", "atmosphere-blend": ["interpolate", ["linear"], ["zoom"], 0, 0.6, 5, 0.3, 8, 0]}); } catch {}
     const style = map.getStyle();
     const firstSymbol = style.layers.find(l => l.type === "symbol")?.id;
     const srcId = style.sources.openmaptiles ? "openmaptiles" : Object.keys(style.sources).find(k => style.sources[k].type === "vector");
@@ -446,8 +444,6 @@ function initMap() {
         filter: lvl(9, 10), paint: {"line-color": "#ffc24b", "line-opacity": 0.55, "line-width": 1, "line-dasharray": [1.5, 1.5]}}, firstSymbol);
     }
     map.addSource("wrm-events", {type: "geojson", data: geojson()});
-    map.addLayer({id: "wrm-glow", type: "circle", source: "wrm-events", paint: {
-      "circle-radius": ["*", ["get", "r"], 2.4], "circle-color": ["get", "color"], "circle-opacity": 0.18, "circle-blur": 0.8}});
     map.addLayer({id: "wrm-dot", type: "circle", source: "wrm-events", paint: {
       "circle-radius": ["get", "r"], "circle-color": ["get", "color"],
       "circle-opacity": ["case", ["==", ["get", "exact"], 1], 0.95, 0.2],

@@ -13,10 +13,9 @@
 <nav class="top">
   <div class="brand">Globe Watch <span>Now</span></div>
   <span class="snap" id="snap">Loading…</span>
-  <label class="search" id="searchbox" hidden><span aria-hidden="true">⌕</span>
-    <input id="q" type="search" placeholder="Search events, places, sources…" autocomplete="off"><kbd>/</kbd></label>
+  <label class="search" id="searchbox" hidden><input id="q" type="search" placeholder="Search events, places, sources…" autocomplete="off"><kbd>/</kbd></label>
   <div class="figs" id="figs"></div>
-  <div class="links"><button type="button" id="srcbtn" class="link" hidden>Sources</button><a href="news/" target="_blank" rel="noopener">News site ↗</a></div>
+  <div class="links"><button type="button" id="srcbtn" class="link" hidden>Sources</button><a href="news/" target="_blank" rel="noopener">News site</a></div>
 </nav>
 
 <div id="lock" class="lock" hidden>
@@ -40,7 +39,7 @@
         <div class="chips" id="statchips"></div>
         <label class="toggle"><input type="checkbox" id="showunclear"> <span id="unclearlbl">Show unclear items</span></label>
       </details>
-      <p class="count"><span id="count"></span> <span class="small">· ↑ ↓ to browse</span></p>
+      <p class="count"><span id="count"></span> <span class="small">· arrow keys to browse</span></p>
     </div>
     <div class="rows" id="rows" role="listbox" aria-label="Events, strongest first"></div>
     <p id="none" class="small pad" hidden>No events match these filters.</p>
@@ -58,17 +57,17 @@
       <span><i style="background:var(--amber)"></i>Partly</span>
       <span><i style="background:#c3ccd3"></i>1 source</span>
       <span><i style="background:var(--coral)"></i>Disputed / sensitive</span>
-      <span class="ring">○ estimated place</span>
+      <span class="ring"><i></i>estimated place</span>
     </div>
   </section>
 
   <aside class="det" id="det" aria-label="Event details">
-    <button type="button" class="close" id="detclose" aria-label="Close details">✕</button>
+    <button type="button" class="close" id="detclose" aria-label="Close details">Close</button>
     <div id="detail">
       <div class="intro">
-        <h1>What is happening in the world right now?</h1>
-        <p>Automatic scan of news sites, official measurements and social media. Each event gets a score for how many <b>independent</b> sources report it. That is not a truth score: nothing here has been checked by an editor yet.</p>
-        <p class="small">Pick an event in the list or on the map.</p>
+        <h1>No event selected</h1>
+        <p>Pick an event in the list or on the map.</p>
+        <p class="small">The scanner reads news sites, official data and social media. The score counts how many independent sources report an event. It does not say whether the report is true: nothing here has been checked by an editor yet.</p>
       </div>
     </div>
     <p id="modenote" class="small pad"></p>
@@ -76,12 +75,12 @@
 </main>
 
 <nav class="tabs" id="tabs" hidden>
-  <button type="button" data-tab="list" aria-pressed="true">☰ List</button>
-  <button type="button" data-tab="map" aria-pressed="false">🌍 Map</button>
+  <button type="button" data-tab="list" aria-pressed="true">List</button>
+  <button type="button" data-tab="map" aria-pressed="false">Map</button>
 </nav>
 
 <dialog id="sources" class="paper">
-  <form method="dialog"><button class="close" aria-label="Close">✕</button></form>
+  <form method="dialog"><button class="close" aria-label="Close">Close</button></form>
   <h2>Sources in the latest scan</h2>
   <p class="small">Which sources worked, and how many reports each one gave.</p>
   <table id="srctable"><thead><tr><th>Source</th><th>Result</th><th class="num">Reports</th></tr></thead><tbody></tbody></table>

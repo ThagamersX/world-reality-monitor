@@ -10,12 +10,14 @@ Een nieuwsscanner die **elke 10 minuten vanzelf draait** op GitHub (gratis) en e
 
 - **Adres:** https://thagamersx.github.io/world-reality-monitor/news/ (zonder wachtwoord, voor iedereen). De site is in het Engels.
 - Toont **alleen** de artikels in de map `artikels/`. De scanner schrijft daar nooit in: alleen jij, door een artikel goed te keuren.
-- Goedkeuren: in het dashboard op **✅ Publish to news site…** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
+- Goedkeuren: in het dashboard op **Write article for the news site** klikken, nalezen op GitHub en op **Commit changes** klikken. De stappen staan in `artikels/README.md`.
 - Foto's en video: bij het goedkeuren zoekt het dashboard een vrij bruikbare foto (en video) van de plaats op Wikimedia Commons, met maker en licentie. YouTube-video's kun je insluiten met `video:`.
 - Beelden van de gebeurtenis zelf: staat er een Bluesky- of Telegram-bericht met foto of video van ter plaatse bij, dan zet de knop een regel `embed:` in het artikel. De site toont dat bericht met de officiële insluitcode van Bluesky of Telegram (niet gekopieerd). Vertrouw je het niet, wis dan die regel.
 - Gebouwd door `tools/build_news.py` met de stijl en teksten in `news/` (naam, slogan en adres in `news/settings.json`).
 - Klaar voor advertenties: vul later `adsense_client` (bv. `ca-pub-1234567890123456`) in `news/settings.json` in. Google AdSense vraagt wel een eigen domeinnaam en een toestemmingsmelding voor bezoekers uit de EU.
-- Ook: RSS-feed (`feed.xml`), sitemap voor Google (`sitemap.xml`), deelknoppen en pagina's "Hoe wij werken" en "Privacy".
+- Ook: RSS-feed (`feed.xml`), sitemap voor Google (`sitemap.xml`), deelknoppen en pagina's "About us" en "Privacy".
+- **Uitzicht:** een gewone krantenpagina (wit, schreefletter voor titels, één accentkleur), zonder emoji's, vinkjes of "checked by AI"-labels. Elk artikel krijgt een auteursregel (`author:`, anders "Globe Watch Now staff").
+- **Schrijfstijl:** de AI-schrijver volgt een huisstijl zoals bij een persbureau (`STYLE_RULES` in `scanner/wrm_ai.py`) en `scanner/wrm_style.py` haalt achteraf emoji's, gedachtestreepjes, vetjes en woorden als "Moreover," weg. Staan er bij het bouwen nog typische AI-woorden in een artikel ("amid", "underscores", ...), dan meldt de build dat als waarschuwing.
 
 ## Foto bij elke gebeurtenis (dashboard)
 
@@ -84,7 +86,7 @@ Gecontroleerd worden: nieuwe gebeurtenissen met 2+ onafhankelijke bronnen of met
 ### Snelheid
 
 - Alle bronnen worden tegelijk gelezen. GDELT (traag en streng) maar om de 15 minuten, NASA om de 30.
-- **Flitsen (gratis):** elke nieuwe gebeurtenis van een officiële bron of gevestigde redactie krijgt meteen een kant-en-klare regel met bronvermelding ("⚡ Reuters meldt: ..."), in de controlewachtrij en op het dashboard.
+- **Flitsen (gratis):** elke nieuwe gebeurtenis van een officiële bron of gevestigde redactie krijgt meteen een kant-en-klare regel met bronvermelding ("Reuters reports: ..."), in de controlewachtrij en op het dashboard.
 - GitHub draait de scan elke 10 minuten, maar GitHub kan geplande runs vertragen of overslaan. Voor echte snelheid (elke 2 minuten): `python main.py --loop 2` op een kleine server (bv. Hetzner, ca. €6 per maand).
 - X/Twitter zit er niet in: lezen kost per bericht. Zie de kostenraming.
 

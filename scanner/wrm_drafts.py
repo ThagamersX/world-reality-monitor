@@ -129,8 +129,8 @@ VERDICT_NL = {
     "bevestigd": "BEVESTIGD", "grotendeels_bevestigd": "GROTENDEELS BEVESTIGD", "onbevestigd": "ONBEVESTIGD",
     "betwist": "BETWIST", "waarschijnlijk_onjuist": "WAARSCHIJNLIJK ONJUIST",
 }
-CLAIM_NL = {"bevestigd": "✅ bevestigd", "claim_van_partij": "🗣️ claim van een partij",
-            "onbevestigd": "❓ onbevestigd", "betwist": "⚠️ betwist"}
+CLAIM_NL = {"bevestigd": "bevestigd", "claim_van_partij": "claim van een partij",
+            "onbevestigd": "onbevestigd", "betwist": "betwist"}
 
 
 def ai_report_md(ai: dict) -> list[str]:
@@ -238,10 +238,10 @@ def review_queue(events: list[dict], report: list[dict], generated: str) -> str:
     lines += [f"**{len(events)} gebeurtenissen**, waarvan **{len(new)} nieuw** sinds de vorige ronde.", ""]
 
     flashes = [e for e in events if e.get("is_new") and e.get("flash_text")]
-    lines += ["## ⚡ Flitsen: nieuw sinds de vorige ronde, met bronvermelding", "",
+    lines += ["## Flitsen: nieuw sinds de vorige ronde, met bronvermelding", "",
               "_Klaar om snel te posten nadat je de bron hebt geopend. Niveau 3 = eerst goedkeuren._", ""]
     for e in flashes[:40]:
-        tag = "🔴 niveau 3 · " if e["publication_level"] == 3 else ""
+        tag = "NIVEAU 3 · " if e["publication_level"] == 3 else ""
         lines.append(f"- {tag}{e['flash_text']} ([bron]({e.get('flash_url') or e['leads'][0]['url']}))")
     if not flashes:
         lines.append("Geen nieuwe flitsen.")
@@ -263,7 +263,7 @@ def review_queue(events: list[dict], report: list[dict], generated: str) -> str:
 
 
 def _event_block(e: dict) -> list[str]:
-    tag = "🆕 " if e.get("is_new") else ""
+    tag = "NIEUW · " if e.get("is_new") else ""
     lead_note = (f", {e['first_source_lead_minutes']} min vóór de volgende bron"
                  if e.get("first_source_lead_minutes") is not None else "")
     out = [
@@ -277,10 +277,10 @@ def _event_block(e: dict) -> list[str]:
     ]
     ai = e.get("ai")
     if ai:
-        out.append(f"- 🤖 AI-oordeel: **{VERDICT_NL.get(ai.get('oordeel'), ai.get('oordeel'))}** "
+        out.append(f"- AI-oordeel: **{VERDICT_NL.get(ai.get('oordeel'), ai.get('oordeel'))}** "
                    f"({ai.get('zekerheid')}% zeker): {ai.get('samenvatting', '')}")
         if ai.get("article"):
-            out.append("- 🤖 AI-concept klaar (artikel + videoscript)")
+            out.append("- AI-concept klaar (artikel + videoscript)")
     if e["sensitive_words"]:
         out.append(f"- Gevoelig: {', '.join(e['sensitive_words'])}")
     if e.get("draft_file"):
