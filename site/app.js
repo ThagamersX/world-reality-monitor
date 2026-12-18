@@ -9,6 +9,7 @@ const MAP_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
 const COLORS = {mint:"#3ee6c4", blue:"#7cb8ff", amber:"#ffc24b", gray:"#c3ccd3", coral:"#ff5d4d"};
 function klass(e) {
+  if (e.status === "flight") return "blue";
   if (e.status === "disputed" || e.level === 3) return "coral";
   if (e.status === "confirmed" || e.status === "official") return "mint";
   if (e.status === "multiple") return "blue";
@@ -298,6 +299,34 @@ function videoLinks(e) {
     `<a href="${esc(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${esc(x.credit)}</a>`).join(" · ")}</p>`;
 }
 
+/* ---------- flight watch (scanner/wrm_flights.py): facts first, speculation clearly apart ---------- */
+function flightBlock(e) {
+  const f = e.flight; if (!f) return "";
+  const lp = f.last_position || {};
+  const alt = lp.alt === "ground" ? "on the ground" : (lp.alt != null ? `${Number(lp.alt).toLocaleString("en-GB")} ft` : "height unknown");
+  const speed = lp.speed_kt != null ? ` · ${Math.round(lp.speed_kt)} kt` : "";
+  const dd = (k, v) => v ? `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>` : "";
+  const s = f.speculation || {};
+  return `<div class="flight"><b>Flight watch: measured data</b>
+    <dl>${dd("Aircraft", [f.type_name || f.type, f.kind].filter(Boolean).join(" · "))}
+      ${dd("Registration", f.reg ? `${f.reg}${f.reg_country ? ` (${f.reg_country})` : ""}` : (f.reg_country ? `registered in ${f.reg_country}` : ""))}
+      ${dd("Callsign", f.callsign)}${dd("Operator", f.operator)}${dd("Transponder", (f.hex || "").toUpperCase())}
+      ${dd("What happened", f.phase_text)}
+      ${dd("Last signal", `${fmtTime(f.last_seen)} · ${alt}${speed}`)}
+      ${f.recon && f.hours_in_area ? dd("Time in the area", `about ${Math.max(1, Math.round(f.hours_in_area))} h`) : ""}
+      ${f.days_7d > 1 ? dd("Days seen here", `${f.days_7d} of the last 7 days`) : (f.visits_30d > 1 ? dd("Earlier visits", `${f.visits_30d} times in 30 days`) : "")}</dl>
+    ${(f.reasons || []).length ? `<p class="small">Why it stands out: ${esc(f.reasons.join("; "))}.</p>` : ""}
+    ${f.track_url ? `<a href="${esc(safeUrl(f.track_url))}" target="_blank" rel="noopener noreferrer">Open the full track on adsb.lol</a>` : ""}
+    <div class="spec"><b>${esc(s.label || "Speculation, not verified")}</b><p>${esc(s.text)}</p>
+      ${(f.related_news || []).length ? `<p class="small">In the news at the same time (this does not mean the flight is connected):</p><ul>${f.related_news.map(n =>
+        `<li><a href="${esc(safeUrl(n.url))}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a> <span class="src">${esc(n.publisher)}${n.sources > 1 ? ` and ${n.sources - 1} more` : ""}</span></li>`).join("")}</ul>` : ""}
+      ${(s.other_explanations || []).length ? `<p class="small">Other possible explanations: ${esc(s.other_explanations.join("; "))}.</p>` : ""}
+      ${(s.checks || []).length ? `<details><summary>How to check it</summary><ul>${s.checks.map(c => `<li>${esc(c)}</li>`).join("")}</ul></details>` : ""}
+    </div>
+    <p class="small">${esc(f.coverage_note || "")} Data: ${esc(f.data_credit || "adsb.lol")}.</p>
+  </div>`;
+}
+
 function card(e) {
   const k = klass(e);
   const tags = e.categories.map(c => `<span class="tag">${CAT_ICON[c] || ""} ${esc(DATA.categories[c] || c)}</span>`).join("");
@@ -316,6 +345,7 @@ function card(e) {
     ${videoLinks(e)}
     ${e.flash && e.is_new ? `<p class="small">Flash (post after checking): ${esc(e.flash)}</p>` : ""}
     <div class="know"><b>What we know</b><p>${esc(e.summary)}</p><p class="small">${esc(e.status_explain)}</p>${orig}</div>
+    ${flightBlock(e)}
     <div><div class="row" style="justify-content:space-between"><span>Score ${esc(e.score)}/100</span><span>${e.loc ? `📍 ${esc(e.loc.label)}${e.loc.exact ? "" : " (estimated)"} · ` : ""}${esc(ago(e.last_seen))}</span></div>
     <div class="bar"><i style="width:${Math.max(0, Math.min(100, +e.score || 0))}%"></i></div></div>
     ${e.loc ? `<button class="go" data-map="${esc(e.id)}">Show on map →</button>` : ""}
@@ -325,7 +355,7 @@ function card(e) {
 }
 
 // One compact line in the list. The full event opens in the detail panel.
-const CAT_COLOR = {war: COLORS.coral, disaster: COLORS.coral, accident: COLORS.coral, crime: COLORS.coral, humanitarian: COLORS.coral,
+const CAT_COLOR = {flights: COLORS.blue, war: COLORS.coral, disaster: COLORS.coral, accident: COLORS.coral, crime: COLORS.coral, humanitarian: COLORS.coral,
   politics: COLORS.blue, diplomacy: COLORS.blue, economy: COLORS.amber, markets: COLORS.amber, energy: COLORS.amber};
 function row(e) {
   const k = klass(e), c0 = e.categories[0];
@@ -377,7 +407,16 @@ function geojson() {
     properties: {id: e.id, color: COLORS[klass(e)], r: 5 + (e.score || 0) / 12, exact: e.loc.exact ? 1 : 0},
   }))};
 }
-function updateMap() { const s = map?.getSource("wrm-events"); if (s) s.setData(geojson()); }
+// Flight watch: the track of each visible flight as a line.
+function tracks() {
+  return {type: "FeatureCollection", features: visible().filter(e => (e.flight?.path || []).length > 1).map(e => ({
+    type: "Feature", geometry: {type: "LineString", coordinates: e.flight.path}, properties: {id: e.id},
+  }))};
+}
+function updateMap() {
+  const s = map?.getSource("wrm-events"); if (s) s.setData(geojson());
+  const t = map?.getSource("wrm-tracks"); if (t) t.setData(tracks());
+}
 function markMap() { if (map?.getLayer("wrm-sel")) map.setFilter("wrm-sel", ["==", ["get", "id"], SEL || ""]); }
 
 let popup;
@@ -445,6 +484,9 @@ function initMap() {
       map.addLayer({id: "wrm-adm10", type: "line", source: srcId, "source-layer": "boundary", minzoom: 12,
         filter: lvl(9, 10), paint: {"line-color": "#ffc24b", "line-opacity": 0.55, "line-width": 1, "line-dasharray": [1.5, 1.5]}}, firstSymbol);
     }
+    map.addSource("wrm-tracks", {type: "geojson", data: tracks()});
+    map.addLayer({id: "wrm-track", type: "line", source: "wrm-tracks", layout: {"line-cap": "round", "line-join": "round"},
+      paint: {"line-color": COLORS.blue, "line-width": 2, "line-opacity": 0.75, "line-dasharray": [2, 1.5]}});
     map.addSource("wrm-events", {type: "geojson", data: geojson()});
     map.addLayer({id: "wrm-glow", type: "circle", source: "wrm-events", paint: {
       "circle-radius": ["*", ["get", "r"], 2.4], "circle-color": ["get", "color"], "circle-opacity": 0.18, "circle-blur": 0.8}});

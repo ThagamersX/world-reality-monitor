@@ -91,7 +91,26 @@ def slim(event: dict, idx: int, now: datetime) -> dict:
         "media": _https(event.get("media"), "image", "link"),
         "videos": [v for v in (_https(v, "url") for v in event.get("videos") or []) if v][:4],
         "scene_post": _https(event.get("scene_post"), "url"),
+        "flight": slim_flight(event),
     }
+
+
+FLIGHT_FIELDS = ("hex", "callsign", "reg", "type", "type_name", "kind", "operator", "reg_country", "military",
+                 "zone", "phase", "phase_text", "airport", "first_seen", "first_inside", "last_seen", "min_alt",
+                 "last_position", "path", "reasons", "interest", "visits_30d", "context", "coverage_note",
+                 "speculation", "track_url", "data_credit", "recon", "hours_in_area", "days_7d", "related_news")
+
+
+def slim_flight(event: dict) -> dict | None:
+    """Flight watch details (scanner/wrm_flights.py). None for ordinary news events."""
+    fl = next((l["flight"] for l in event["leads"] if l.get("flight")), None)
+    if not fl:
+        return None
+    out = {k: fl.get(k) for k in FLIGHT_FIELDS if fl.get(k) not in (None, "", [])}
+    if not str(out.get("track_url", "")).startswith("https://"):
+        out.pop("track_url", None)
+    out["related_news"] = [n for n in out.get("related_news", []) if str(n.get("url", "")).startswith("http")]
+    return out
 
 
 def _https(d: dict | None, *keys: str) -> dict | None:

@@ -21,6 +21,7 @@ TOPIC_NL = {
     "conflict_security": "Conflict & veiligheid", "geopolitics": "Geopolitiek", "disasters": "Rampen",
     "politics": "Politiek", "economy": "Economie", "international_institutions": "Internationale instellingen",
     "humanitarian": "Humanitair", "general_news": "Algemeen nieuws",
+    "flight_watch": "Vluchten (gesanctioneerde landen)",
 }
 LEVEL_NL = {
     1: "Niveau 1: routine, mag na controle snel online",
@@ -281,6 +282,13 @@ def _event_block(e: dict) -> list[str]:
                    f"({ai.get('zekerheid')}% zeker): {ai.get('samenvatting', '')}")
         if ai.get("article"):
             out.append("- 🤖 AI-concept klaar (artikel + videoscript)")
+    fl = e.get("flight")
+    if fl:
+        out.append(f"- Vlucht: {fl['phase_text']} · waarom opvallend: {'; '.join(fl.get('reasons', []))} · "
+                   f"[spoor op adsb.lol]({fl.get('track_url', '')})")
+        out.append(f"- SPECULATIE, niet bevestigd: {fl['speculation']['text']}")
+        for n in fl.get("related_news", []):
+            out.append(f"- Nieuws in dezelfde periode (niet per se verbonden): [{n['title']}]({n['url']})")
     if e["sensitive_words"]:
         out.append(f"- Gevoelig: {', '.join(e['sensitive_words'])}")
     if e.get("draft_file"):

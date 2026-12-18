@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 # ---------------------------------------------------------------------------
 CATEGORIES = {
     "war": ("War & conflict", r"war|wars|military|missiles?|drones?|air ?strikes?|strikes? on|troops|soldiers|army|armed forces|shelling|artillery|invasion|invade[sd]?|ceasefire|cease-fire|front ?line|offensive|rebels?|militias?|insurgents?|jihadist|hamas|hezbollah|houthis?|idf|bombard\w*|bombing|warplanes?|frontline|occupied|annex\w*|killed in (?:an? )?(?:strike|attack|raid)|clashes|fighting|combat|nuclear weapons?|ballistic"),
+    # Only set by the flight watch (scanner/wrm_flights.py), never by words in a headline.
+    "flights": ("Flight watch", r"(?!x)x"),
     "politics": ("Politics & elections", r"elections?|elect(?:ed|s)?|vot(?:e|es|ers|ing)|ballot|parliament\w*|president\w*|prime minister|premier|chancellor|minister|government|coalition|senate|congress|lawmakers|referendum|opposition|impeach\w*|cabinet|legislation|bill passes|supreme court|constitution\w*|coup|resign\w*|political|party leader|campaign|polls?"),
     "diplomacy": ("Diplomacy & world affairs", r"talks|summit|sanctions?|treaty|ambassadors?|diplomat\w*|united nations|\bun\b|security council|nato|european union|\beu\b|g7|g20|brics|peace (?:deal|plan|talks|agreement)|negotiat\w*|foreign minister|envoy|embassy|bilateral|accord"),
     "economy": ("Economy", r"econom\w*|inflation|central bank|interest rates?|federal reserve|\bfed\b|\becb\b|gdp|recession|tariffs?|trade (?:war|deal|deficit)|exports?|imports?|unemployment|jobs report|budget|debt|deficit|imf|world bank|wages|prices|cost of living|growth"),
@@ -34,6 +36,7 @@ TOPIC_TO_CAT = {"conflict_security": "war", "disasters": "disaster", "politics":
                 "international_institutions": "diplomacy"}
 
 STATUS = {
+    "VLUCHTDATA": ("flight", "Flight data", "Aircraft positions from transponders, picked up by volunteer receivers (adsb.lol). It shows where a plane flew, not why or what it carried."),
     "BETWIST": ("disputed", "Disputed", "Sources contradict each other or call it false. Treat with extra care."),
     "BEVESTIGD": ("confirmed", "Confirmed", "An official source and at least one independent source report this."),
     "OFFICI": ("official", "Official source", "Reported by an official or scientific source (for example USGS). Not yet confirmed by a second independent source."),
@@ -75,6 +78,9 @@ def clean_title(title: str, publishers: list[str] | tuple = ()) -> str:
 
 def categorize(event: dict) -> list[str]:
     text = " ".join([event.get("headline", "")] + [l.get("title", "") for l in event.get("leads", [])[:10]])
+    if any(l.get("flight") for l in event.get("leads", [])):
+        fl = next(l["flight"] for l in event["leads"] if l.get("flight"))
+        return ["flights"] + (["war"] if fl.get("military") else [])
     cats = [k for k, rx in CAT_RE.items() if rx.search(text)]
     if any(l.get("magnitude") is not None for l in event.get("leads", [])):
         cats = ["disaster"] + [c for c in cats if c != "disaster"]
@@ -105,8 +111,28 @@ def _ago(iso: str, now: datetime) -> str:
     return f"{m // 1440} days ago"
 
 
+def summarize_flight(fl: dict, now: datetime) -> str:
+    """Only measured facts. The speculation is shown separately and clearly labelled."""
+    ident = ", ".join(x for x in (fl.get("reg") and f"registration {fl['reg']}",
+                                   fl.get("callsign") and f"callsign {fl['callsign']}",
+                                   f"transponder {fl.get('hex', '').upper()}") if x)
+    name = fl.get("type_name") or "aircraft"
+    parts = [f"{'An' if name[:1].upper() in 'AEIOU' else 'A'} {name} ({ident}) {fl.get('phase_text', '')}."]
+    if fl.get("operator"):
+        parts.append(f"Operator in the aircraft database: {fl['operator']}.")
+    if fl.get("first_inside"):
+        parts.append(f"First seen inside {fl.get('zone')}: {_ago(fl['first_inside'], now)}; last signal: {_ago(fl.get('last_seen', ''), now)}.")
+    if fl.get("reasons"):
+        parts.append("Why it stands out: " + "; ".join(fl["reasons"]) + ".")
+    parts.append("Registration country comes from the transponder address and says where the aircraft is registered, not who flies it.")
+    return " ".join(parts)
+
+
 def summarize(event: dict, title: str, cats: list[str], loc: dict | None, now: datetime) -> str:
     leads = event.get("leads", [])
+    fl = next((l["flight"] for l in leads if l.get("flight")), None)
+    if fl:
+        return summarize_flight(fl, now)
     names = [o["name"] for o in event.get("origins", {}).values()]
     tiers = [o["tier"] for o in event.get("origins", {}).values()]
     parts = []

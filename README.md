@@ -26,6 +26,20 @@ Elke kaart op het dashboard toont bovenaan een foto (code: `scanner/wrm_media.py
 
 Video's van ter plaatse (Telegram, Bluesky) staan als link onder de titel. Deze persfoto's zijn auteursrechtelijk beschermd: ze komen daarom **niet** op de openbare nieuwssite, alleen op je dashboard achter het wachtwoord.
 
+## Vluchten volgen boven gesanctioneerde landen ("Flight watch")
+
+Het dashboard toont opvallende vliegtuigen die **Iran** (en ook Venezuela, Cuba en Noord-Korea) in-, uit- of overvliegen. Code: `scanner/wrm_flights.py`, instellingen in `scanner/sources.json` (bron "Flight watch").
+
+- **Bron:** gratis posities van vliegtuigtransponders (ADS-B), opgevangen door vrijwilligers: [adsb.lol](https://adsb.lol) (open licentie ODbL, mag ook commercieel met bronvermelding). Valt die uit, dan [airplanes.live](https://airplanes.live) (alleen niet-commercieel). Geen account of sleutel nodig.
+- **Wat telt als opvallend:** een toestel dat in Rusland, Wit-Rusland, China of Noord-Korea geregistreerd is, een militair toestel, of een zwaar vracht- of transporttoestel (Il-76, An-124, Y-20, C-17 ...). Gewone buitenlandse passagiersvliegtuigen die alleen overvliegen worden overgeslagen; die tellen pas als ze dalen of landen.
+- **Per vlucht één kaart** met wat gemeten is (toestel, registratie, roepnaam, geland op welke luchthaven, ingevlogen, uitgevlogen of signaal kwijt) en het spoor als stippellijn op de kaart. Daaronder, apart in een geel kader: **SPECULATION, not verified**, een mogelijke uitleg (bv. bevoorrading tijdens de blokkade) mét andere gewone verklaringen en hoe je het kunt nagaan.
+- **Altijd niveau 3:** een vlucht komt nooit vanzelf op de nieuwssite of in een openbare versie.
+- **Eerlijk gezegd:** de data toont waar een vliegtuig vloog, niet wat het vervoerde of waarom. Boven Iran staan weinig ontvangers en militaire toestellen zetten hun transponder vaak uit: veel vluchten zie je dus nooit. Het registratieland komt uit het transpondernummer en zegt waar een toestel ingeschreven is, niet wie ermee vliegt.
+- **Kaliningrad en spionagevliegtuigen:** rond Kaliningrad kijkt hij anders. Hij volgt verkenningstoestellen (RC-135, P-8 Poseidon, Global Hawk, AWACS, E-7 ...) die binnen 150 km van Kaliningrad vliegen, ook boven internationaal water, en Russische militaire vluchten naar Kaliningrad. Hij meet hoe lang een toestel in de buurt rondcirkelt en op hoeveel van de laatste 7 dagen het er was. De speculatie zegt dan bv. "houdt waarschijnlijk Russische militaire activiteit in de gaten", maar ook dat zulke patrouilles al jaren gewoon zijn.
+- **Gekoppeld aan nieuws:** bij elke vlucht staan tot 3 nieuwsberichten over dezelfde plaats uit dezelfde scan (bv. "Rusland verplaatst troepen naar Kaliningrad"), met de opmerking dat dat niet betekent dat de vlucht ermee te maken heeft. Welke woorden tellen, staat per land in `news_keywords` (`Iran+blockade` = beide woorden).
+- **Aanpassen:** in `scanner/sources.json` een land aan- of uitzetten (`"enabled"`), de achtergrondzin `"context"` bijwerken als de situatie verandert (staat in de speculatietekst), of Syrië aanzetten. Een nieuw land toevoegen kan met `tools/make_flight_zones.py`.
+- **Test zonder internet:** `python scanner/tests/flights_test.py scanner`.
+
 ## Wachtwoord
 
 Het dashboard is versleuteld met het wachtwoord in de GitHub-instelling **Settings > Secrets and variables > Actions > `WRM_SITE_PASSWORD`**.
@@ -111,4 +125,5 @@ Zie `scanner/LEESMIJ.md`.
 - Kaart: [OpenFreeMap](https://openfreemap.org) (gratis, geen sleutel), © [OpenMapTiles](https://openmaptiles.org), data © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers.
 - Kaartsoftware: [MapLibre GL JS](https://maplibre.org) 5.24.2 (BSD-3), meegeleverd in `site/vendor/`.
 - Landenlijst voor geschatte locaties: [mledoze/countries](https://github.com/mledoze/countries) (ODbL), in `tools/gazetteer.json`.
+- Vluchtposities: [adsb.lol](https://adsb.lol) (ODbL), reserve [airplanes.live](https://airplanes.live) (niet-commercieel). Landsgrenzen voor de vluchtwacht: [Natural Earth](https://www.naturalearthdata.com) (publiek domein), in `scanner/flight_zones.json`.
 - Locaties van nieuwsberichten zijn **geschat** uit de kop (land of stad). Alleen aardbevingen en NASA-meldingen hebben een gemeten locatie.

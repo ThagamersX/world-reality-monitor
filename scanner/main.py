@@ -26,6 +26,7 @@ from urllib.error import HTTPError, URLError
 import wrm_ai
 import wrm_drafts
 import wrm_events
+import wrm_flights  # noqa: F401 - registers the "flight_watch" source type
 import wrm_sources
 import wrm_media
 
@@ -158,6 +159,7 @@ def run_once() -> None:
         unique.append(l)
 
     events = wrm_events.group_events(unique)
+    wrm_flights.link_news(events)
     for e in events:
         e["is_new"] = any(l["is_new"] for l in e["leads"])
     events.sort(key=lambda e: wrm_events.priority(e, now), reverse=True)
