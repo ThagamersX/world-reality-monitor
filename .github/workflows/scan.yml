@@ -2,11 +2,11 @@ name: Scan en dashboard
 
 on:
   schedule:
-    - cron: "7 * * * *"   # elk uur, 41 minuten na het uur (UTC)
+    - cron: "*/10 * * * *"   # elke 10 minuten (GitHub kan dit soms vertragen of overslaan)
   workflow_dispatch: {}     # handmatig starten via de knop "Run workflow"
   push:
     branches: [main]
-    paths: ["site/**", "tools/**", "scanner/**", ".github/workflows/**"]
+    paths: ["site/**", "tools/**", "scanner/**", ".github/workflows/**", "artikels/**", "news/**"]
 
 permissions:
   contents: read
@@ -39,11 +39,22 @@ jobs:
           key: wrm-state-${{ github.run_id }}
           restore-keys: wrm-state-
 
+      # AI-verificatie (Claude) staat alleen aan als de variabele WRM_AI_ENABLED op 1 staat.
+      - name: AI-pakket installeren
+        if: vars.WRM_AI_ENABLED == '1'
+        run: pip install --quiet -r scanner/requirements-ai.txt
+
       - name: Scanner draaien
         working-directory: scanner
         env:
           BSKY_HANDLE: ${{ secrets.BSKY_HANDLE }}
           BSKY_APP_PASSWORD: ${{ secrets.BSKY_APP_PASSWORD }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          WRM_AI_ENABLED: ${{ vars.WRM_AI_ENABLED }}
+          WRM_AI_PLAN: ${{ vars.WRM_AI_PLAN }}
+          WRM_AI_MONTHLY_BUDGET_USD: ${{ vars.WRM_AI_MONTHLY_BUDGET_USD }}
+          WRM_AI_CHECKS_PER_DAY: ${{ vars.WRM_AI_CHECKS_PER_DAY }}
+          WRM_AI_ARTICLES_PER_DAY: ${{ vars.WRM_AI_ARTICLES_PER_DAY }}
         run: python main.py
 
       # Veiligheid: zonder wachtwoord wordt er NIETS online gezet.
@@ -63,12 +74,30 @@ jobs:
           pip install --quiet cryptography
           python tools/build_site.py scanner/output site _site
 
+      # Openbare nieuwssite op /news/: ALLEEN de artikels die jij in de map artikels/ zette.
+      # Een fout hier mag het dashboard niet tegenhouden.
+      - name: Nieuwssite bouwen
+        if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        run: |
+          pip install --quiet markdown==3.10
+          python tools/build_news.py artikels news _site/news
+
       - uses: actions/configure-pages@v6
         if: steps.check.outputs.ok == 'true'
       - uses: actions/upload-pages-artifact@v5
         if: steps.check.outputs.ok == 'true'
         with:
           path: _site
+      # GitHub weigert het online zetten soms ("Fetching artifact metadata failed").
+      # Dan na een halve minuut nog eens proberen in plaats van tot de volgende run te wachten.
       - id: deploy
         if: steps.check.outputs.ok == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Even wachten en opnieuw proberen
+        if: steps.check.outputs.ok == 'true' && steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        if: steps.check.outputs.ok == 'true' && steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v5

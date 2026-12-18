@@ -9,6 +9,10 @@ Versie 0.3 doet vier dingen, elke keer dat je hem start:
 
 **Hij publiceert nooit iets.** Alles komt in een controlewachtrij die jij nakijkt.
 
+## Gratis op je pc met lokale AI
+
+Zie **README.md** in de hoofdmap, deel "Gratis op je eigen pc". Kort: installeer Ollama, download een model en dubbelklik op `START_LOKAAL.bat` in de hoofdmap.
+
 ## Starten (Windows)
 
 1. Pak de ZIP uit in `C:\WRM\world_reality_monitor_v0_3`.
@@ -58,7 +62,7 @@ Open `sources.json` in Kladblok en zet `"enabled": true` op `false`. Telegram-ka
 
 - **X/Twitter:** kost geld (betalen per gelezen bericht). Pas na jouw akkoord.
 - **Reddit:** Reddit heeft zijn openbare RSS-feeds op 13 november 2026 stopgezet en sluit de openbare API in maart 2027. Niet meer bruikbaar zonder betaald contract.
-- **AI-schrijver:** de concepten zijn nu sjablonen op basis van koppen (gratis, verzint niets). Een AI-schrijver die echte artikels maakt, kost ongeveer $0,15 per artikel. Pas na jouw akkoord.
+- **AI-verificatie en AI-schrijver:** zit erin (`wrm_ai.py`), maar staat uit tot je het aanzet. Lokaal aanzetten: `pip install anthropic`, en zet `ANTHROPIC_API_KEY`, `WRM_AI_PLAN` en `WRM_AI_ENABLED=1` met `setx`. Uitleg en kosten: README.md in de hoofdmap.
 - **Automatisch publiceren:** bewust niet. Eerst moet de pijplijn een paar weken bewijzen dat hij klopt.
 
 ## Bekende beperkingen

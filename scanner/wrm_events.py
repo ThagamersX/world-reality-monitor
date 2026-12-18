@@ -245,7 +245,16 @@ def build_event(members: list[dict]) -> dict:
     # Pick a headline: prefer a tier A/B headline over social posts
     headline_lead = min(members, key=lambda l: ("ABCD".index(l.get("reliability_tier", "C")), _time(l) or datetime.max.replace(tzinfo=timezone.utc)))
 
+    # A ready-to-post one-liner with attribution, the fastest (and free) way to be first.
+    flash = ""
+    if headline_lead.get("reliability_tier") in ("A", "B"):
+        flash = f"⚡ {headline_lead.get('publisher') or headline_lead.get('source_name')} reports: {headline_lead['title']}"
+        if n_orig < 2:
+            flash += " (not yet independently confirmed)"
+
     return {
+        "flash_text": flash,
+        "flash_url": headline_lead["url"] if flash else "",
         "headline": headline_lead["title"],
         "topic": (Counter(l["topic"] for l in members if l["topic"] != "general_news").most_common(1)
                   or [("general_news", 0)])[0][0],

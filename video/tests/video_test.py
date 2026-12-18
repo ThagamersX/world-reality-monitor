@@ -143,6 +143,14 @@ def main() -> None:
         sc = maak_videos.build_script(events[0])
         assert sc["kind"] == "sjabloon" and sc["lines"][0].startswith("Strong earthquake")
 
+        # 4b. An English AI draft (current scanner) is used as is, without Ollama.
+        en_art = {"titel": "Flooding hits the city", "videoscript": [
+            {"tekst": "Heavy rain caused flooding in the city on Monday."}, {"tekst": "Officials say roads are closed."}],
+            "hashtags": ["#flood"]}
+        pkg = english.english_package(en_art, translate_fn=lambda a: 1 / 0)
+        assert pkg["voice_over"][0].startswith("Heavy rain") and pkg["title"] == "Flooding hits the city"
+        assert english.looks_dutch("Een zware aardbeving heeft het oosten van Turkije getroffen.")
+
         # 5. Keurscherm: approve moves the folder; tricks with the name do nothing.
         assert keuren.move("te_keuren", "../../etc", "goedkeuren") == "Niet gevonden."
         assert keuren.move("te_keuren", v.name, "goedkeuren").startswith("Goedgekeurd")

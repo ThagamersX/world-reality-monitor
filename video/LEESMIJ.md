@@ -26,7 +26,14 @@ Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan kl
 2. Open de map `video` en dubbelklik **`INSTALLEER.bat`**. Dat duurt een paar minuten (ongeveer 200 MB).
 3. Je ziet op het einde: `[OK] Stem en ffmpeg werken.`
 
-## Elke keer
+## Automatisch (aanrader)
+
+1. Start zoals altijd **`START_LOKAAL.bat`** (die maakt de AI-concepten).
+2. Dubbelklik daarnaast **`video\VIDEOS_AUTOMATISCH.bat`**. Die kijkt elke 10 minuten of er nieuwe concepten zijn
+   en maakt er video's van (max. 3 per keer). Het keurscherm staat open op http://127.0.0.1:8090.
+3. Kijk af en toe in het keurscherm en keur goed of af. Laat beide vensters open.
+
+## Met de hand
 
 1. Dubbelklik **`MAAK_VIDEOS.bat`**. Die maakt video's van de nieuwste AI-concepten (standaard max. 3 per keer)
    en opent daarna het **keurscherm** in je browser (http://127.0.0.1:8090, alleen op jouw pc).

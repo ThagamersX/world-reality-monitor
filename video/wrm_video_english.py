@@ -60,6 +60,32 @@ def rebrand(obj):
     return obj
 
 
+DUTCH_WORDS = {"de", "het", "een", "van", "niet", "en", "is", "op", "dat", "die", "zijn", "werd", "volgens", "nog",
+               "voor", "met", "bij", "ook", "wordt", "naar"}
+
+
+def looks_dutch(text: str) -> bool:
+    import re
+    words = re.findall(r"[a-zà-ÿ]+", text.lower())
+    if not words:
+        return False
+    return sum(w in DUTCH_WORDS for w in words) / len(words) > 0.08
+
+
+def english_package(article: dict, translate_fn=None) -> dict | None:
+    """The scanner's AI now writes in English: use it as is. Older Dutch drafts are translated."""
+    lines = [s.get("tekst", "").strip() for s in article.get("videoscript", []) if (s.get("tekst") or "").strip()]
+    if not lines:
+        return None
+    if looks_dutch(" ".join(lines + [article.get("titel", "")])):
+        return (translate_fn or translate)(article)
+    return {"title": article.get("titel", ""), "voice_over": lines,
+            "youtube_title": article.get("youtube_titel") or article.get("titel", ""),
+            "youtube_description": article.get("youtube_beschrijving") or article.get("intro", ""),
+            "tiktok_text": article.get("tiktok_tekst") or article.get("intro", ""),
+            "hashtags": article.get("hashtags") or []}
+
+
 def translate(article: dict, url: str = OLLAMA_URL, model: str = OLLAMA_MODEL, post=None) -> dict | None:
     """article = the AI draft from the scanner (Dutch). Returns the English package or None."""
     src = {

@@ -105,7 +105,7 @@ def build_script(ev: dict, translator=None) -> dict:
     art = (ev.get("ai") or {}).get("article")
     sc = None
     if art and art.get("videoscript"):
-        en = (translator or english.translate)(art)
+        en = english.english_package(art, translator)
         if en:
             en = english.rebrand(en)
             sc = {"kind": "ai", "title": en["title"], "lines": en["voice_over"],
@@ -236,8 +236,24 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ook-cc-by-sa", action="store_true", help="ook beelden met CC BY-SA-licentie")
     ap.add_argument("--opnieuw", action="store_true", help="ook video's maken die al eens gemaakt zijn")
     ap.add_argument("--events", default=str(EVENTS_FILE), help="pad naar LAATSTE_events.json")
+    ap.add_argument("--loop", type=float, default=0, metavar="MIN", help="elke MIN minuten opnieuw kijken (stop met Ctrl+C)")
     args = ap.parse_args(argv)
+    if args.loop > 0:
+        print(f"[INFO] Video-maker kijkt elke {args.loop:g} minuten naar nieuwe concepten. Stoppen: sluit dit venster.")
+        while True:
+            try:
+                run(args)
+            except Exception as exc:  # noqa: BLE001 - keep looping
+                print(f"[FOUT] {exc}")
+            print(f"[WACHT] Volgende ronde om {datetime.fromtimestamp(time.time() + args.loop * 60):%H:%M}.")
+            try:
+                time.sleep(args.loop * 60)
+            except KeyboardInterrupt:
+                return 0
+    return run(args)
 
+
+def run(args) -> int:
     try:
         events = json.loads(Path(args.events).read_text(encoding="utf-8"))
     except FileNotFoundError:
