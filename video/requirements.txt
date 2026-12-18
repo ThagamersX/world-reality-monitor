@@ -1,4 +1,5 @@
 # Gratis en lokaal. Installeren: dubbelklik INSTALLEER.bat
-piper-tts>=1.9,<2      # Vlaamse computerstem (draait op je eigen pc)
+piper-tts>=1.9,<2      # reservestem
 pillow>=11             # tekent elk beeld
 imageio-ffmpeg>=0.6    # levert ffmpeg mee (maakt de mp4)
+# Natuurlijke stem: kokoro-onnx (apart geinstalleerd in INSTALLEER.bat, zodat een fout de rest niet blokkeert)

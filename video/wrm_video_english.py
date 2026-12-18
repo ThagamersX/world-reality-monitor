@@ -81,8 +81,8 @@ def english_package(article: dict, translate_fn=None) -> dict | None:
         return (translate_fn or translate)(article)
     return {"title": article.get("titel", ""), "voice_over": lines,
             "youtube_title": article.get("youtube_titel") or article.get("titel", ""),
-            "youtube_description": article.get("youtube_beschrijving") or article.get("intro", ""),
-            "tiktok_text": article.get("tiktok_tekst") or article.get("intro", ""),
+            "youtube_description": article.get("youtube_beschrijving") or article.get("intro") or " ".join(lines[:2]),
+            "tiktok_text": article.get("tiktok_tekst") or article.get("intro") or article.get("titel", ""),
             "hashtags": article.get("hashtags") or []}
 
 

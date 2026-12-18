@@ -28,7 +28,7 @@ Video's van ter plaatse (Telegram, Bluesky) staan als link onder de titel. Deze 
 
 ## Video's voor TikTok en YouTube Shorts
 
-`video/` maakt van elk AI-concept een korte verticale video in het **Engels**: computerstem, ondertitels, kaart en echte archieffoto's of clips met een vrije licentie (Wikimedia Commons, met bronvermelding). Gratis en lokaal op je pc. Er wordt niets geüpload: jij keurt elke video goed in een keurscherm en uploadt zelf. Zie `video/LEESMIJ.md`.
+`video/` maakt van elk AI-concept een korte Engelse video in een rustige nieuwsstijl: echte beelden van de gebeurtenis (USGS ShakeMap, NASA-satellietfoto, vrije foto's van Wikimedia Commons), kaart, ondertitels per zin, en je eigen stem of een natuurlijke computerstem. Gratis en lokaal. Er wordt niets geüpload: jij keurt elke video goed en uploadt zelf. Zie `video/LEESMIJ.md`.
 
 ## Wachtwoord
 

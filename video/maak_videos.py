@@ -94,7 +94,7 @@ def template_script(ev: dict, srcs: list[dict], strong: list[str]) -> dict:
         "lines": [head + ".", f"This is reported by {names}.", caveat,
                   "Follow Globe Watch Now for checked world news."],
         "youtube_title": head, "description": f"{head}. {caveat}", "tiktok": f"{head}. {caveat}",
-        "hashtags": ["#GlobeWatchNow", "#news", "#worldnews", "#breakingnews"],
+        "hashtags": ["#GlobeWatchNow", "#news", "#worldnews"],
     }
 
 
@@ -108,12 +108,10 @@ def build_script(ev: dict, translator=None) -> dict:
         en = english.english_package(art, translator)
         if en:
             en = english.rebrand(en)
-            sc = {"kind": "ai", "title": en["title"], "lines": en["voice_over"],
-                  "youtube_title": en.get("youtube_title") or en["title"],
-                  "description": en.get("youtube_description", ""), "tiktok": en.get("tiktok_text", ""),
-                  "hashtags": en.get("hashtags") or ["#news"]}
-            if not any(h.lstrip("#").lower() == "globewatchnow" for h in sc["hashtags"]):
-                sc["hashtags"] = ["#GlobeWatchNow"] + sc["hashtags"]
+            sc = {"kind": "ai", "title": tidy(en["title"]), "lines": [tidy(l) for l in en["voice_over"]],
+                  "youtube_title": tidy(en.get("youtube_title") or en["title"]),
+                  "description": tidy(en.get("youtube_description", "")), "tiktok": tidy(en.get("tiktok_text", "")),
+                  "hashtags": tidy_hashtags(en.get("hashtags") or ["#news"])}
         else:
             print("[INFO] Engelse sjabloontekst gebruikt in plaats van de AI-tekst.")
     sc = sc or template_script(ev, srcs, strong)
@@ -122,47 +120,69 @@ def build_script(ev: dict, translator=None) -> dict:
     return sc
 
 
+EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F]")
+HYPE = re.compile(r"^\s*(breaking( news)?|urgent|just in|shocking|alert)\s*[:!\-–|]+\s*", re.I)
+
+
+def tidy(text: str) -> str:
+    """Makes AI texts read like a person wrote them: no emoji, no 'BREAKING:' shouting, no title in all caps,
+    no double spaces."""
+    t = EMOJI.sub("", text or "")
+    t = HYPE.sub("", t)
+    if len(t) > 20 and t.isupper():                                       # WHOLE TITLE IN CAPS
+        t = t.capitalize()
+    t = re.sub(r"!{2,}", "!", t)
+    t = re.sub(r"[ \t]{2,}", " ", t)
+    return t.strip()
+
+
+def tidy_hashtags(tags: list[str], limit: int = 4) -> list[str]:
+    out, seen = ["#GlobeWatchNow"], {"globewatchnow"}
+    for h in tags:
+        h = "#" + re.sub(r"[^\w]", "", h.lstrip("#"))
+        if len(h) > 1 and h[1:].lower() not in seen:
+            seen.add(h[1:].lower())
+            out.append(h)
+    return out[:limit]
+
+
+def description_text(sc: dict, media: list[dict]) -> str:
+    src = "\n".join(f"{s['name']}: {s['url']}" for s in sc["sources"])
+    pics = "\n".join(f"{m['credit']}: {m['page']}" for m in media)
+    out = sc["description"].strip()
+    out += f"\n\nSources:\n{src}"
+    if pics:
+        out += f"\n\nImages:\n{pics}"
+    return out + "\n\n" + " ".join(sc["hashtags"] + ["#Shorts"])
+
+
 def posting_text(ev: dict, sc: dict, media: list[dict]) -> str:
-    tags = " ".join(h if h.startswith("#") else f"#{h}" for h in sc["hashtags"])
-    src_lines = "\n".join(f"- {s['name']}: {s['url']}" for s in sc["sources"])
-    img_lines = "\n".join(f"- {m['credit']}: {m['page']}" for m in media)
-    images = f"\nImages (file photos, not of this exact event):\n{img_lines}\n" if media else ""
-    yt_title = sc["youtube_title"][:90] + " #Shorts"
     warn = ("\n!!! NIVEAU 3 - GEVOELIG: alleen posten als je de bronnen zelf gelezen hebt en zeker bent. !!!\n"
             if ev.get("publication_level") == 3 else "")
-    return f"""GLOBE WATCH NOW (@globewatchnow) - TEKST OM TE POSTEN (Engels)
+    return f"""GLOBE WATCH NOW (@globewatchnow) - TEKST OM TE POSTEN
 {warn}
 Status van het nieuws: {ev.get('verification_status', '?')} (score {ev.get('corroboration_score', '?')}/100)
-Soort video: {"AI-script (vertaald naar Engels)" if sc['kind'] == 'ai' else "sjabloon zonder AI (leest de originele kop)"}
 
 ===== YOUTUBE SHORTS =====
 Title:
-{yt_title}
+{sc['youtube_title'][:95]}
 
 Description:
-{sc['description']}
-
-Follow @globewatchnow for checked world news.
-
-Sources:
-{src_lines}
-{images}
-{tags}
+{description_text(sc, media)}
 
 ===== TIKTOK =====
-{sc['tiktok']}
+{sc['tiktok']} {' '.join(sc['hashtags'])}
 
-Sources and image credits: see the link in bio / first comment.
-{tags}
+(Zet de bronnen en fotocredits in de eerste reactie: plak daarvoor het stuk "Sources" en "Images" hierboven.)
 
 ===== VOOR JE UPLOADT (controlelijst) =====
 [ ] Video helemaal bekeken en beluisterd (uitspraak van namen ok?)
 [ ] Minstens 1 bron hierboven zelf geopend en gelezen
 [ ] Niets in de video dat niet in de bronnen staat
-[ ] Foto's passen bij het nieuws en tonen niets kwetsends (het zijn archiefbeelden)
+[ ] Beelden passen bij het nieuws en tonen niets kwetsends ("File photo" = archiefbeeld)
 [ ] Fotocredits staan in de beschrijving (verplicht bij CC BY)
-[ ] YouTube: bij "Altered or synthetic content" eerlijk invullen (de stem is een computerstem)
-[ ] TikTok: label "AI-generated content" aanzetten
+[ ] Computerstem gebruikt? Vul dan eerlijk het AI-label in (YouTube: "Altered or synthetic content",
+    TikTok: "AI-generated content"). Met je eigen stem is dat meestal niet nodig.
 """
 
 
@@ -173,55 +193,116 @@ def load_made() -> dict:
         return {}
 
 
+TOPIC_KICKER = {"conflict_security": "CONFLICT", "geopolitics": "WORLD", "disasters": "DISASTER", "politics": "POLITICS",
+                "economy": "ECONOMY", "international_institutions": "WORLD", "humanitarian": "HUMANITARIAN",
+                "general_news": "WORLD"}
+MUSIC_DIR = HERE / "muziek"
+
+
+def kicker_for(ev: dict, loc: dict | None) -> str:
+    """Small label above the headline, e.g. 'EARTHQUAKE · TURKEY'."""
+    what, _ = media_mod.what_and_place(ev, loc)
+    what = what.upper() if what else TOPIC_KICKER.get(ev.get("topic", ""), "WORLD")
+    where = ""
+    if loc and loc.get("label"):
+        where = loc["label"].split(",")[-1].strip().upper()
+    return f"{what}  ·  {where}" if where else what
+
+
+def pick_music() -> Path | None:
+    """Optional: put royalty-free music (e.g. from the YouTube Audio Library) in the map 'muziek'."""
+    if not MUSIC_DIR.is_dir():
+        return None
+    tracks = sorted(p for p in MUSIC_DIR.iterdir() if p.suffix.lower() in (".mp3", ".wav", ".m4a", ".ogg"))
+    if not tracks:
+        return None
+    import random
+    return random.choice(tracks)
+
+
+def captions_for(lines: list[str], spans: list[tuple[float, float]]) -> list[tuple[float, float, str, bool]]:
+    caps = []
+    for idx, ((start, end), line) in enumerate(zip(spans, lines)):
+        pieces = render.split_caption(tts.clean_for_speech(line))
+        total = sum(len(x) for x in pieces) or 1
+        t = start
+        for piece in pieces:
+            dur = (end - start) * len(piece) / total
+            caps.append((t, t + dur + (0.25 if piece is pieces[-1] else 0), piece, idx == len(lines) - 1))
+            t += dur
+    return caps
+
+
+def render_job(job: dict, audio: Path, spans: list[tuple[float, float]], folder: Path) -> float:
+    """Draws the video for a prepared job with a finished voice track."""
+    duration = tts.wav_seconds(audio)
+    media = [m for m in job["media"] if Path(m["path"]).exists()]
+    spec = dict(job["spec"], duration=duration, scenes=render.plan_scenes(spans, media, duration))
+    music = Path(job["music"]) if job.get("music") else None
+    tmp_out = folder / "video_nieuw.mp4"
+    render.render(spec, audio, captions_for(job["lines"], spans), tmp_out, thumb=folder / "voorbeeld.jpg", music=music)
+    tmp_out.replace(folder / "video.mp4")
+    return duration
+
+
+def rerender_with_recording(folder: Path, recording: Path) -> float:
+    """Your own voice instead of the computer voice: same pictures and captions, new audio."""
+    job = json.loads((folder / "render.json").read_text(encoding="utf-8"))
+    ff = render.ffmpeg_exe()
+    wav = folder / "eigen_stem.wav"
+    lead, tail = 0.35, 2.0
+    total = tts.prepare_recording(recording, wav, ff, lead_in_s=lead, tail_s=tail)
+    speech_end = total - tail
+    spans = tts.align_lines(job["lines"], tts.speech_pauses(wav, ff), lead, speech_end)
+    duration = render_job(job, wav, spans, folder)
+    info = json.loads((folder / "info.json").read_text(encoding="utf-8"))
+    info.update(voice="eigen stem", seconds=round(duration, 1))
+    (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+    return duration
+
+
 def make_one(ev: dict, sc: dict, speaker: tts.Speaker, locate, folder: Path, with_media: bool = True,
              allow_sa: bool = False) -> float:
     folder.mkdir(parents=True, exist_ok=True)
     loc = locate(ev)
     media = media_mod.find_media(ev, loc, allow_sa=allow_sa) if with_media else []
     if with_media:
-        print(f"       {sum(m['kind'] == 'photo' for m in media)} foto('s), "
-              f"{sum(m['kind'] == 'video' for m in media)} videoclip(s) met vrije licentie gevonden")
+        n_ev = sum(1 for m in media if m.get("label") == "event")
+        print(f"       {n_ev} beeld(en) van de gebeurtenis zelf, {len(media) - n_ev} archiefbeeld(en) gevonden")
+    place = None
+    if loc:
+        place = loc.get("label") or ""
+        if not loc.get("exact"):
+            place = f"{place} (approx.)"
+    job = {
+        "lines": sc["lines"],
+        "spec": {"title": sc["title"], "kicker": kicker_for(ev, loc), "status": ev.get("verification_status", ""),
+                 "level": ev.get("publication_level"), "sources": "Sources: " + sc["source_names"],
+                 "place_label": place, "loc": loc},
+        "media": media,
+        "music": str(pick_music() or ""),
+    }
+    (folder / "render.json").write_text(json.dumps(job, ensure_ascii=False, indent=1), encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        parts, subs = [], []
+        parts = []
         for i, line in enumerate(sc["lines"]):
             p = tmp / f"line_{i}.wav"
             speaker.speak(line, p)
             parts.append(p)
         audio = tmp / "voice.wav"
-        spans = tts.join_wavs(parts, audio)
-        for (start, end), line in zip(spans, sc["lines"]):
-            pieces = render.split_subtitles(tts.clean_for_speech(line))
-            total = sum(len(x) for x in pieces) or 1
-            t = start
-            for piece in pieces:
-                dur = (end - start) * len(piece) / total
-                subs.append((t, t + dur, piece))
-                t += dur
-        duration = tts.wav_seconds(audio)
-        place = None
-        if loc:
-            place = loc.get("label") or ""
-            if not loc.get("exact"):
-                place = f"{place} (approx. location)"
-        spec = {
-            "title": sc["title"], "status": ev.get("verification_status", ""),
-            "level": ev.get("publication_level"), "sources": sc["source_names"],
-            "place_label": place, "loc": loc, "duration": duration,
-            "scenes": render.plan_scenes(spans, media, duration),
-        }
-        render.render(spec, audio, subs, folder / "video.mp4", thumb=folder / "voorbeeld.jpg")
+        spans = tts.join_wavs(parts, audio, sc["lines"])
+        duration = render_job(job, audio, spans, folder)
     (folder / "TE_POSTEN.txt").write_text(posting_text(ev, sc, media), encoding="utf-8")
-    credits = "\n".join(f"{m['credit']}: {m['page']}" for m in media)
-    description = sc["description"] + (f"\n\nImages (file photos):\n{credits}" if media else "")
     info = {
         "key": event_key(ev), "status": "te_keuren", "made_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "title": sc["title"], "kind": sc["kind"], "seconds": round(duration, 1), "voice": speaker.voice_name,
         "verification_status": ev.get("verification_status"), "level": ev.get("publication_level"),
         "score": ev.get("corroboration_score"), "lines": sc["lines"], "sources": sc["sources"],
-        "youtube_title": sc["youtube_title"], "description": description, "tiktok": sc["tiktok"],
+        "youtube_title": sc["youtube_title"], "description": description_text(sc, media), "tiktok": sc["tiktok"],
         "hashtags": sc["hashtags"],
-        "media": [{k: m[k] for k in ("kind", "title", "page", "credit", "license")} for m in media],
+        "media": [{k: m.get(k, "") for k in ("kind", "label", "title", "page", "credit", "license")} for m in media],
+        "not_used_photos": media_mod.copyrighted_source_photos(ev),
     }
     (folder / "info.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
     return duration

@@ -51,6 +51,8 @@ def move(state: str, name: str, action: str) -> str:
     target = MOVES.get(action)
     if not src or not target or target == state:
         return "Niet gevonden."
+    if (src / ".bezig").exists():
+        return "Even wachten: deze video wordt nog opnieuw gemaakt."
     dest_dir = OUT / target
     dest_dir.mkdir(parents=True, exist_ok=True)
     dest = dest_dir / name
@@ -80,10 +82,32 @@ button{border:0;border-radius:10px;padding:10px 14px;font-size:15px;cursor:point
 details{margin-top:8px;font-size:14px} pre{white-space:pre-wrap;background:#05080c;padding:8px;border-radius:8px}
 .msg{background:#14532d;padding:10px 14px;border-radius:10px;margin-bottom:10px}
 .copy{background:#334155;font-size:13px;padding:6px 10px}
+a{color:#93c5fd} .tag{font-size:11px;background:#1e293b;border-radius:6px;padding:2px 6px;color:#cbd5e1}
+.busy{background:#134e4a;padding:6px 10px;border-radius:8px;font-size:13px;margin-top:8px}
+.rec{background:#0f1a24;border-radius:10px;padding:8px 10px} .script li{margin:4px 0}
 """
 
 JS = """
 function cp(id){navigator.clipboard.writeText(document.getElementById(id).innerText);}
+let rec=null, chunks=[], blob=null, target=null;
+async function recStart(btn, lijst, map){
+  target={lijst, map, box: btn.closest('details')};
+  try{ const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});
+    chunks=[]; rec=new MediaRecorder(s); rec.ondataavailable=e=>chunks.push(e.data);
+    rec.onstop=()=>{ s.getTracks().forEach(t=>t.stop()); blob=new Blob(chunks,{type:rec.mimeType||'audio/webm'});
+      const a=target.box.querySelector('.preview'); a.src=URL.createObjectURL(blob); a.style.display='block';
+      target.box.querySelector('.grey').style.display='inline-block'; };
+    rec.start(); btn.textContent='Opname loopt...'; btn.disabled=true;
+  }catch(e){ alert('Geen microfoon gevonden of geen toestemming: '+e); }
+}
+function recStop(){ if(rec&&rec.state==='recording'){ rec.stop();
+  const b=target.box.querySelector('.ok'); b.textContent='Opnieuw opnemen'; b.disabled=false; } }
+async function recSend(btn){
+  if(!blob) return; btn.disabled=true; btn.textContent='Bezig met uploaden...';
+  const r=await fetch('/opname?lijst='+encodeURIComponent(target.lijst)+'&map='+encodeURIComponent(target.map),
+                      {method:'POST', body:blob, headers:{'Content-Type':'application/octet-stream'}});
+  location.href='/?lijst='+target.lijst+'&melding='+encodeURIComponent(await r.text());
+}
 """
 
 
@@ -91,6 +115,7 @@ def page(state: str, msg: str = "") -> str:
     tabs = " ".join(f'<a class="{"on" if s == state else ""}" href="/?lijst={s}">{t} ({len(folders(s))})</a>'
                     for s, t in STATES.items())
     cards = []
+    any_busy = False
     for i, p in enumerate(folders(state)):
         info = read_info(p)
         n = quote(p.name)
@@ -105,38 +130,84 @@ def page(state: str, msg: str = "") -> str:
                             + ("<button class=grey name=actie value=open>Open map</button>" if os.name == "nt" else "")),
             "afgekeurd": "<button class=grey name=actie value=terug>Terug naar te keuren</button>",
         }[state]
-        srcs = "".join(f'<li><a style="color:#93c5fd" href="{e(s.get("url", ""))}" target="_blank" rel="noopener">'
+        srcs = "".join(f'<li><a href="{e(s.get("url", ""))}" target="_blank" rel="noopener">'
                        f'{e(s.get("name", ""))}</a></li>' for s in info.get("sources", []))
-        imgs = "".join(f'<li><a style="color:#93c5fd" href="{e(m.get("page", ""))}" target="_blank" rel="noopener">'
-                       f'{e(m.get("credit", ""))}</a> ({"clip" if m.get("kind") == "video" else "foto"})</li>'
-                       for m in info.get("media", [])) or "<li>Geen: alleen kaart</li>"
+        imgs = "".join(f'<li><a href="{e(m.get("page", ""))}" target="_blank" rel="noopener">{e(m.get("credit", ""))}</a>'
+                       f' <span class=tag>{"van de gebeurtenis" if m.get("label") == "event" else "archief"}</span></li>'
+                       for m in info.get("media", [])) or "<li>Geen gevonden: de video gebruikt de kaart.</li>"
+        not_used = "".join(f'<li><a href="{e(x.get("image", ""))}" target="_blank" rel="noopener">foto</a> uit '
+                           f'<a href="{e(x.get("page", ""))}" target="_blank" rel="noopener">{e(x.get("publisher", ""))}</a></li>'
+                           for x in info.get("not_used_photos", []))
+        not_used_html = (f"<p><b>Foto's in de bronnen die we NIET mogen gebruiken</b> (auteursrecht van de krant of het "
+                         f"persbureau; alleen met hun toestemming):</p><ul>{not_used}</ul>") if not_used else ""
         tags = " ".join(h if h.startswith("#") else f"#{h}" for h in info.get("hashtags", []))
+        busy = (p / ".bezig").exists()
+        err = info.get("opname_fout")
+        script = "".join(f"<li>{e(l)}</li>" for l in info.get("lines", []))
+        record = "" if state != "te_keuren" else f"""
+ <details class=rec><summary>Zelf inspreken (klinkt het meest menselijk)</summary>
+  <p class=meta>Lees deze zinnen rustig voor, met een kleine pauze na elke zin. Gebruik een headset of hou je gsm/microfoon dichtbij, in een stille kamer.</p>
+  <ol class=script>{script}</ol>
+  <button class=ok type=button onclick="recStart(this, '{state}', '{e(p.name)}')">Start opname</button>
+  <button class=no type=button onclick="recStop()">Stop</button>
+  <audio controls class=preview style="display:none;width:100%;margin-top:8px"></audio>
+  <button class=grey type=button style="display:none" onclick="recSend(this)">Gebruik deze opname</button>
+ </details>"""
+        status_line = ('<div class=busy>Bezig met je stem in de video te zetten...</div>' if busy else
+                       (f'<div class=warn>Opname mislukt: {e(err)}</div>' if err else ""))
         cards.append(f"""
 <div class=card>
- <video controls preload=metadata poster="/bestand/{state}/{n}/voorbeeld.jpg" src="/bestand/{state}/{n}/video.mp4"></video>
+ <video controls preload=metadata poster="/bestand/{state}/{n}/voorbeeld.jpg?v={int((p / 'video.mp4').stat().st_mtime) if (p / 'video.mp4').exists() else 0}" src="/bestand/{state}/{n}/video.mp4?v={int((p / 'video.mp4').stat().st_mtime) if (p / 'video.mp4').exists() else 0}"></video>
  <h2>{e(info.get('title', p.name))}</h2>
- <div class=meta>{e(str(info.get('seconds', '?')))} s · {e(info.get('verification_status') or '')} · gemaakt {e(info.get('made_at', ''))}</div>
- {level3}{kind}
+ <div class=meta>{e(str(info.get('seconds', '?')))} s · stem: {e(info.get('voice', '?'))} · {e(info.get('verification_status') or '')} · gemaakt {e(info.get('made_at', ''))}</div>
+ {level3}{kind}{status_line}
  <form method=post action="/actie">
   <input type=hidden name=lijst value="{state}"><input type=hidden name=map value="{e(p.name)}">
   {buttons}
- </form>
- <details {'open' if state == 'goedgekeurd' else ''}><summary>Tekst om te posten en bronnen</summary>
-  <p><b>YouTube-titel</b> <button class=copy onclick="cp('yt{i}')">Kopieer</button></p><pre id=yt{i}>{e(info.get('youtube_title', '')[:90])} #Shorts</pre>
-  <p><b>Beschrijving</b> <button class=copy onclick="cp('ds{i}')">Kopieer</button></p><pre id=ds{i}>{e(info.get('description', ''))}\n\n{e(tags)}</pre>
+ </form>{record}
+ <details {'open' if state == 'goedgekeurd' else ''}><summary>Tekst om te posten, bronnen en beelden</summary>
+  <p><b>YouTube-titel</b> <button class=copy onclick="cp('yt{i}')">Kopieer</button></p><pre id=yt{i}>{e(info.get('youtube_title', '')[:95])}</pre>
+  <p><b>Beschrijving</b> <button class=copy onclick="cp('ds{i}')">Kopieer</button></p><pre id=ds{i}>{e(info.get('description', ''))}</pre>
   <p><b>TikTok</b> <button class=copy onclick="cp('tt{i}')">Kopieer</button></p><pre id=tt{i}>{e(info.get('tiktok', ''))} {e(tags)}</pre>
   <p><b>Bronnen</b></p><ul>{srcs}</ul>
-  <p><b>Beelden (archief, vrije licentie)</b></p><ul>{imgs}</ul>
-  <p><a style="color:#93c5fd" href="/bestand/{state}/{n}/TE_POSTEN.txt" target="_blank">Alles + controlelijst (TE_POSTEN.txt)</a></p>
+  <p><b>Beelden in de video</b></p><ul>{imgs}</ul>
+  {not_used_html}
+  <p><a href="/bestand/{state}/{n}/TE_POSTEN.txt" target="_blank">Alles + controlelijst (TE_POSTEN.txt)</a></p>
  </details>
 </div>""")
+        any_busy = any_busy or busy
     body = "".join(cards) or "<p>Niets in deze lijst.</p>"
     msg_html = f'<div class=msg>{html.escape(msg)}</div>' if msg else ""
     return f"""<!doctype html><html lang=nl><head><meta charset=utf-8><title>Globe Watch Now: video's keuren</title>
-<style>{CSS}</style><script>{JS}</script></head><body>
+{'<meta http-equiv="refresh" content="5">' if any_busy else ''}<style>{CSS}</style><script>{JS}</script></head><body>
 <h1>Globe Watch <span style="color:#3ee6c4">Now</span>: video's keuren</h1>
 <p class=sub>Niets gaat vanzelf online. Goedgekeurde video's upload je zelf naar TikTok en YouTube.</p>
 {msg_html}<nav>{tabs}</nav><div class=grid>{body}</div></body></html>"""
+
+
+MAX_RECORDING = 40 * 1024 * 1024
+
+
+def start_rerender(folder: Path) -> None:
+    """Puts your recording in the video, in the background (the page refreshes until it is done)."""
+    import threading
+    (folder / ".bezig").write_text("1", encoding="utf-8")
+
+    def work():
+        info_path = folder / "info.json"
+        try:
+            import maak_videos
+            maak_videos.rerender_with_recording(folder, folder / "eigen_stem_opname.webm")
+            info = read_info(folder)
+            info.pop("opname_fout", None)
+        except Exception as exc:  # noqa: BLE001
+            info = read_info(folder)
+            info["opname_fout"] = f"{type(exc).__name__}: {exc}"[:200]
+        finally:
+            info_path.write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+            (folder / ".bezig").unlink(missing_ok=True)
+
+    threading.Thread(target=work, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -171,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
             state = q.get("lijst", ["te_keuren"])[0]
             state = state if state in STATES else "te_keuren"
             return self._send(200, page(state, q.get("melding", [""])[0]).encode("utf-8"))
-        parts = [unquote(x) for x in u.path.split("/") if x]
+        parts = [unquote(x) for x in u.path.split("/") if x]   # (query ?v=... only busts the browser cache)
         if len(parts) == 4 and parts[0] == "bestand" and parts[1] in STATES and parts[3] in FILES:
             folder = find(parts[1], parts[2])
             if folder and (folder / parts[3]).exists():
@@ -205,6 +276,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self._local_only():
             return self._send(403, b"Alleen op deze pc.")
         n = int(self.headers.get("Content-Length") or 0)
+        u = urlparse(self.path)
+        if u.path == "/opname":
+            q = parse_qs(u.query)
+            folder = find("te_keuren", q.get("map", [""])[0])
+            if not folder or n <= 0 or n > MAX_RECORDING:
+                self.rfile.read(min(n, MAX_RECORDING))
+                return self._send(400, "Opname niet ontvangen.".encode(), "text/plain; charset=utf-8")
+            if (folder / ".bezig").exists():
+                return self._send(409, "Deze video wordt al opnieuw gemaakt.".encode(), "text/plain; charset=utf-8")
+            (folder / "eigen_stem_opname.webm").write_bytes(self.rfile.read(n))
+            start_rerender(folder)
+            return self._send(200, "Opname ontvangen. De video wordt opnieuw gemaakt met jouw stem (duurt ongeveer "
+                                   "een minuut).".encode(), "text/plain; charset=utf-8")
         form = parse_qs(self.rfile.read(min(n, 10000)).decode("utf-8", "replace"))
         state = form.get("lijst", [""])[0]
         name = form.get("map", [""])[0]

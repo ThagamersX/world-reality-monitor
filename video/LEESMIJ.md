@@ -1,24 +1,36 @@
 # Globe Watch Now video-maker (TikTok en YouTube Shorts)
 
-Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920), **in het Engels**:
+Maakt van elk AI-concept van de scanner automatisch een korte verticale video (1080x1920), **in het Engels**,
+in een rustige stijl zoals een nieuwsredactie die zelf monteert:
 
-- **Engelse computerstem** (Piper, Britse stem `en_GB-cori-high`), draait op je eigen pc
-- **Engelse tekst**: de lokale AI (Ollama, dezelfde als in `START_LOKAAL.bat`) vertaalt het Nederlandse concept
-  naar het Engels, zonder feiten toe te voegen. Draait Ollama niet, dan maakt hij een Engelse tekst uit de bronkop.
-- **Grote ondertitels** die meelopen met de stem
-- **Kaart** die langzaam inzoomt op de plaats, met een rode stip en het land gemarkeerd (begin en einde)
-- **Echte foto's en videoclips** in het midden van de video, van **Wikimedia Commons**, alleen met een licentie
-  die commercieel gebruik toelaat: publiek domein (ook NASA, NOAA, USGS), CC0 of CC BY. In beeld staat
-  **FILE PHOTO** / **FILE FOOTAGE** en de maker + licentie; de credits staan ook in de beschrijving.
-  Geen geschikt beeld gevonden? Dan blijft het de kaart.
-- **Status** bovenaan (confirmed, partly confirmed, sensitive) en de **bronnen** onderaan
-- **Huisstijl Globe Watch Now**: Orbit-logo en naam bovenaan, mint/koraal-kleuren, en op het einde een
-  eindkaart met logo, @globewatchnow en "World news as it happens"
+- **Echte beelden eerst**, schermvullend, met een trage zoom en korte overgangen:
+  - van **de gebeurtenis zelf**: bij aardbevingen de **USGS ShakeMap**; bij branden, stormen, overstromingen,
+    vulkanen de **satellietfoto van die plek op die dag** (NASA); foto's van **Amerikaanse overheidsbronnen**
+    (publiek domein); en foto's die **na het begin van de gebeurtenis** op **Wikimedia Commons** gezet zijn
+    met een vrije licentie;
+  - daarna **archieffoto's** van de plaats (Wikimedia Commons), met "File photo" in de bronvermelding.
+- **Een kleine kaart** met de plaats op het eerste beeld (of de kaart schermvullend als er geen beeld is).
+- **De kop** met een klein label erboven (bv. EARTHQUAKE · TURKEY), daarna **ondertitels per zin** in een rustig kader.
+- **Klein logo** linksboven, de **fotocredit** eronder, de **bronnen** bij de laatste zin, een korte **eindkaart**.
+- **Stem**: je **eigen stem** (inspreken in het keurscherm, klinkt het meest menselijk) of een **natuurlijke
+  computerstem** (Kokoro). Het geluid wordt automatisch op het juiste volume voor TikTok en YouTube gezet.
+- Optioneel **stille achtergrondmuziek** (zie de map `muziek`).
+- **Geen** emoji, geen "BREAKING", geen schreeuwerige labels, geen woord-voor-woord-ondertitels: dat zijn de dingen
+  die een video naar "AI" doen ruiken. Een label verschijnt alleen als het nieuws nog niet bevestigd is
+  (UNCONFIRMED, DEVELOPING of DISPUTED).
 
-Alles is gratis: geen account, geen sleutel, geen abonnement.
+**Nooit gebruikt:** foto's van kranten, persbureaus (Reuters, AP, AFP, Getty, ...) en sociale media. Die zijn
+auteursrechtelijk beschermd: je kanaal kan daarvoor geblokkeerd of aangeklaagd worden. Het keurscherm toont ze
+wel apart, zodat je ziet welke er zijn en eventueel zelf toestemming kunt vragen.
 
-**Er wordt nooit iets geüpload.** Elke video wacht in `output\te_keuren` tot jij hem bekijkt.
-Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan klaar om te kopiëren.
+Alles is gratis: geen account, geen sleutel, geen abonnement. **Er wordt nooit iets geüpload.**
+
+## Zelf inspreken (aanrader)
+
+Klik in het keurscherm bij een video op **Zelf inspreken**. Je ziet de zinnen. Klik **Start opname**, lees ze
+rustig voor met een kleine pauze na elke zin, klik **Stop**, luister, en klik **Gebruik deze opname**.
+Na ongeveer een minuut staat de video er opnieuw, met jouw stem en de ondertitels op jouw tempo.
+Tip: een headset of oortjes met microfoon in een stille kamer klinkt het best.
 
 ## Eenmalig installeren
 
@@ -44,11 +56,7 @@ Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan kl
 
 ## Goed om te weten
 
-- **Archiefbeelden, geen beelden van dit nieuws.** Wikimedia heeft zelden beelden van iets dat vandaag gebeurde.
-  Daarom zoekt de video-maker beelden van de **plaats** en het **soort gebeurtenis** (bv. "Malatya earthquake",
-  daarna "Malatya Turkey") en zet hij er FILE PHOTO bij. Kijk in het keurscherm of de foto past.
-- Echte nieuwsbeelden van persbureaus (Reuters, AP, ...) of van TikTok/YouTube/X mag je **niet** zomaar gebruiken.
-  Die worden dus nooit opgehaald.
+- In het keurscherm zie je per beeld of het **van de gebeurtenis** is of **archief**. Kijk of het past.
 - Foto's met naamsvermelding-gelijk-delen (CC BY-SA) worden standaard overgeslagen. Wil je die toch:
   `python maak_videos.py --ook-cc-by-sa`. Alleen de kaart: `python maak_videos.py --geen-beelden`.
 
@@ -72,13 +80,18 @@ Goedgekeurde video's upload je zelf; de titel, beschrijving en hashtags staan kl
 | `output\afgekeurd` | niet gebruiken (kan terug) |
 | `stemmen` | de gedownloade stem |
 | `cache` | gedownloade foto's en clips (mag je wissen) |
+| `muziek` | optioneel: je eigen rechtenvrije achtergrondmuziek |
 
 Per video: `video.mp4`, `voorbeeld.jpg` (miniatuur), `TE_POSTEN.txt` (titel, beschrijving, bronnen, controlelijst), `info.json`.
 
 ## Licenties
 
-- Stem: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0, wordt apart geïnstalleerd), stem `en_GB-cori` (LibriVox-opnames, publiek domein).
+- Stem: [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) (model Kokoro-82M, Apache-2.0), standaardstem `af_heart`.
+  Andere stem: zet bv. `set WRM_VOICE=am_michael` (man, Amerikaans) of `bm_george` (man, Brits) in `VIDEOS_AUTOMATISCH.bat`.
+- Reservestem: [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0, wordt apart geïnstalleerd), stem `en_GB-cori` (LibriVox-opnames, publiek domein).
   Andere Engelse Piper-stemmen zoals `en_US-ryan` en `en_US-hfc_male` zijn **niet-commercieel** (CC BY-NC-SA) en dus niet gebruikt.
+- Satellietbeelden: [NASA GIBS / Worldview](https://worldview.earthdata.nasa.gov) (publiek domein).
+- ShakeMaps: [USGS](https://earthquake.usgs.gov) (publiek domein).
 - Beelden: [Wikimedia Commons](https://commons.wikimedia.org), per bestand de licentie van de maker (credits in de video en de beschrijving).
 - Kaart: [Natural Earth](https://www.naturalearthdata.com) 1:110m (publiek domein), in `assets/world_110m.json`.
 - Logo: Orbit-logo van Globe Watch Now (`assets/logo_600.png`, gemaakt uit `branding/globe-watch-now/logo.svg`).
